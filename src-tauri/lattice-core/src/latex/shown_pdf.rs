@@ -36,7 +36,7 @@ const HASHES: &str = ".research/cache/build-pdf-hashes.json";
 /// it wrote, or put back the last one when it wrote none, with its map where
 /// `layout` keeps maps (`aux_files`). Returns whether it put one back.
 pub(super) fn settle(root: &Path, document: &str, wrote_pdf: bool, layout: AuxFiles) -> bool {
-    let pdf = root.join(document).with_extension("pdf");
+    let pdf = aux_files::pdf(root, document, layout);
     let kept = root.join(DIRECTORY).join(document).with_extension("pdf");
     if wrote_pdf {
         keep(root, document, &pdf, &kept);
@@ -55,7 +55,7 @@ pub(super) fn settle(root: &Path, document: &str, wrote_pdf: bool, layout: AuxFi
 /// that document's PDF, so a first build never typesets twice.
 pub(super) fn replaced(root: &Path, document: &str) -> bool {
     let Some(recorded) = read_hashes(root).remove(document) else { return false };
-    let pdf = root.join(document).with_extension("pdf");
+    let pdf = aux_files::built_pdf(root, document);
     fs::read(pdf).is_ok_and(|bytes| sha256_hex(bytes) != recorded)
 }
 
@@ -331,5 +331,30 @@ mod tests {
         assert_eq!(read("paper/main.pdf"), "%PDF-1.5 first");
         assert_eq!(read(".research/build/paper/main.synctex.gz"), "first map");
         assert!(!root.join("paper/main.synctex.gz").exists());
+    }
+
+    /// With the output layout the PDF and its map both live in the output
+    /// folder: the copy is kept from there, and a build that writes no PDF
+    /// gets both back there, never beside the document.
+    #[test]
+    fn the_output_folders_pdf_and_map_are_kept_and_put_back_there() {
+        let root = TempDir::new("shown-pdf-output");
+        root.write("paper/main.tex", "\\documentclass{article}");
+        root.write("paper/output/main.pdf", "%PDF-1.5 first");
+        root.write("paper/output/main.synctex.gz", "first map");
+        assert!(!settle(&root, "paper/main.tex", true, AuxFiles::Output));
+
+        fs::remove_file(root.join("paper/output/main.pdf")).unwrap();
+        fs::remove_file(root.join("paper/output/main.synctex.gz")).unwrap();
+        assert!(settle(&root, "paper/main.tex", false, AuxFiles::Output));
+        let read = |path: &str| fs::read_to_string(root.join(path)).unwrap();
+        assert_eq!(read("paper/output/main.pdf"), "%PDF-1.5 first");
+        assert_eq!(read("paper/output/main.synctex.gz"), "first map");
+        assert!(!root.join("paper/main.pdf").exists());
+        assert!(!root.join("paper/main.synctex.gz").exists());
+
+        // A PDF written over in the output folder reads as replaced.
+        root.write("paper/output/main.pdf", "%PDF-1.5 theirs");
+        assert!(replaced(&root, "paper/main.tex"));
     }
 }

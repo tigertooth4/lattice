@@ -504,12 +504,13 @@ function EditorSettingsPane({ projectWordDraft, setProjectWordDraft, ...props }:
           </Button>
         </SettingsRow>
         {/* Global, and applied at each document's next build, which moves its files (latex/aux_files.rs). */}
-        <SwitchField
-          data-setting="hidden-build-files"
-          label={t`Hide auxiliary files`}
-          description={t`Keep .aux, .log, SyncTeX and other build files in the project’s hidden .research/build folder. The PDF stays beside the document. A document that fails there because a package ignores TeX’s output directory, such as minted 2.x, builds beside itself instead.`}
-          checked={props.buildPreferences.hiddenBuildFiles}
-          onChange={(hiddenBuildFiles) => props.setBuildPreferences({ ...props.buildPreferences, hiddenBuildFiles })}
+        <SelectRow
+          data-setting="build-files-location"
+          label={t`Build files`}
+          description={t`Beside the document: as LaTeX tools leave them. Hidden: .aux, .log, SyncTeX and other intermediates in the project’s hidden .research/build folder, the PDF beside the document. Output folder: everything its build writes, the PDF included, in an output folder beside the document — a folder named exactly “output” is reserved for builds and never syncs to Overleaf or exports.`}
+          value={props.buildPreferences.auxFiles}
+          options={{ beside: t`Beside the document`, hidden: t`Hidden folder`, output: t`Output folder` }}
+          onChange={(auxFiles) => props.setBuildPreferences({ ...props.buildPreferences, auxFiles })}
         />
         {props.project && (
           <>

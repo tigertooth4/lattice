@@ -165,7 +165,7 @@ describe("welcome screen", () => {
     expect(screen.getByLabelText("Automatic build")).toHaveTextContent("Automatic");
     // An untouched default is not written: storing it at startup could undo
     // another window's choice (settings/shared-setting.ts).
-    expect(localStorage.getItem("lattice.build-preferences.v2")).toBeNull();
+    expect(localStorage.getItem("lattice.build-preferences.v3")).toBeNull();
     expect(synaraHook.enabledCalls).not.toContain(true);
     fireEvent.click(screen.getByRole("button", { name: "Providers" }));
     await waitFor(() => expect(synaraHook.enabledCalls).toContain(true));
@@ -439,7 +439,7 @@ describe("welcome screen", () => {
     fireEvent.change(search, { target: { value: "build" } });
     // Labels holding the words lead, in page order; then rows only their terms match.
     expect(results().getAllByRole("option").map((option) => option.firstChild?.textContent))
-      .toEqual(["Editor & builds", "Automatic build", "Auxiliary files", "Hide auxiliary files", "Compile engine", "Allow shell escape", "Stop on first error"]);
+      .toEqual(["Build files", "Editor & builds", "Automatic build", "Auxiliary files", "Compile engine", "Allow shell escape", "Stop on first error"]);
     fireEvent.change(search, { target: { value: "vim" } });
     fireEvent.keyDown(search, { key: "Enter" });
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Editor keymap" })).toHaveFocus());
@@ -500,12 +500,30 @@ describe("welcome screen", () => {
   });
 
   it.each([
-    ["keeps an explicitly selected manual build preference", "lattice.build-preferences.v2", "Manual only"],
-    ["migrates the legacy manual default to automatic build", "lattice.build-preferences.v1", "Automatic"],
+    ["keeps an explicitly selected manual build preference", "lattice.build-preferences.v3", "Manual only"],
+    ["keeps a v2 manual build preference while migrating the file location", "lattice.build-preferences.v2", "Manual only"],
   ])("%s", async (_name, key, label) => {
     localStorage.setItem(key, JSON.stringify({ autoBuildMode: "manual" }));
     renderApp();
     await openSettings("Editor & builds");
     expect(screen.getByLabelText("Automatic build")).toHaveTextContent(label);
+  });
+
+  it("migrates the legacy manual default to automatic build", async () => {
+    localStorage.setItem("lattice.build-preferences.v1", JSON.stringify({ autoBuildMode: "manual" }));
+    // An empty v3 record stands in for the absent one: the shared setting's
+    // change detection compares only this key's text, and a null-to-null
+    // "no change" would serve the previous test's in-memory value.
+    localStorage.setItem("lattice.build-preferences.v3", JSON.stringify({}));
+    renderApp();
+    await openSettings("Editor & builds");
+    expect(screen.getByLabelText("Automatic build")).toHaveTextContent("Automatic");
+  });
+
+  it("migrates v2's hidden-files switch to the hidden build folder", async () => {
+    localStorage.setItem("lattice.build-preferences.v2", JSON.stringify({ autoBuildMode: "manual", hiddenBuildFiles: true }));
+    renderApp();
+    await openSettings("Editor & builds");
+    expect(screen.getByLabelText("Build files")).toHaveTextContent("Hidden folder");
   });
 });

@@ -124,8 +124,11 @@ fn unreadable_link(error: &walkdir::Error) -> bool {
 }
 
 fn excluded_dir(root: &Path, path: &Path) -> bool {
-    path.strip_prefix(root)
-        .is_ok_and(|relative| EXPORT_EXCLUDED_DIRS.iter().any(|dir| relative == Path::new(dir)))
+    path.strip_prefix(root).is_ok_and(|relative| {
+        EXPORT_EXCLUDED_DIRS.iter().any(|dir| relative == Path::new(dir))
+            // The output layout's build-output folders, at any depth.
+            || crate::util::in_build_output_folder(&relative.to_string_lossy().replace('\\', "/"))
+    })
 }
 
 fn excluded_file(name: &str) -> bool {

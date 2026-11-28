@@ -239,6 +239,9 @@ pub(super) fn is_excluded(path: &str) -> bool {
         // A half-written `(busy)` artifact caught mid-compile would otherwise
         // live on Overleaf and in the project's history forever.
         || is_build_output(path)
+        // The output layout's build-output folder holds only generated
+        // files (the PDF included): nothing there is a source.
+        || crate::util::in_build_output_folder(path)
         // minted's or the svg package's compile cache, which Overleaf writes again.
         || crate::util::in_package_cache_folder(path)
 }

@@ -2895,6 +2895,15 @@ msgstr "第一节之前"
 msgid "Before you start"
 msgstr "开始之前"
 
+#: src/settings/settings-dialog.tsx
+msgid "Beside the document"
+msgstr "文档旁边"
+
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Beside the document: as LaTeX tools leave them. Hidden: .aux, .log, SyncTeX and other intermediates in the project’s hidden .research/build folder, the PDF beside the document. Output folder: everything its build writes, the PDF included, in an output folder beside the document — a folder named exactly “output” is reserved for builds and never syncs to Overleaf or exports."
+msgstr "文档旁边：与 LaTeX 工具的原生行为一致。隐藏文件夹：.aux、.log、SyncTeX 等中间文件放入项目隐藏的 .research/build 文件夹，PDF 仍在文档旁边。output 子文件夹：编译写出的一切（含 PDF）都放进文档旁边的 output 子文件夹——名为“output”的文件夹保留给编译产物，不会同步到 Overleaf，也不会随导出打包。"
+
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Beta"
 msgstr "贝塔"
@@ -3156,6 +3165,11 @@ msgstr "编译失败，没有日志"
 #: src/build/build-result-text.ts
 msgid "Build failed: {issues}"
 msgstr "编译失败：{issues}"
+
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Build files"
+msgstr "编译输出文件"
 
 #: src/app/use-build-pipeline.ts
 msgid "Build files cleaned"
@@ -7715,6 +7729,10 @@ msgstr "已隐藏"
 msgid "Hidden files, project history, comments, sessions and credentials are excluded. Only saved files are copied"
 msgstr "隐藏文件、项目历史、批注、会话和凭据均不包含在内。仅复制已保存到磁盘的文件"
 
+#: src/settings/settings-dialog.tsx
+msgid "Hidden folder"
+msgstr "隐藏文件夹"
+
 #: src/trellis/trellis-titlebar.tsx
 msgid "Hidden panels"
 msgstr "已隐藏"
@@ -7739,11 +7757,6 @@ msgstr "隐藏{name}"
 #: src/history/compare-versions.tsx
 msgid "Hide automatic versions"
 msgstr "收起自动版本"
-
-#: src/settings/settings-dialog.tsx
-#: src/settings/settings-search-index.ts
-msgid "Hide auxiliary files"
-msgstr "隐藏临时文件"
 
 #: src/pdf/pdf-comment-column.tsx
 msgid "Hide comments"
@@ -8769,11 +8782,6 @@ msgstr "保留"
 msgctxt "decimal places left blank"
 msgid "Keep"
 msgstr "保留原值"
-
-#: src/settings/settings-dialog.tsx
-#: src/settings/settings-search-index.ts
-msgid "Keep .aux, .log, SyncTeX and other build files in the project’s hidden .research/build folder. The PDF stays beside the document. A document that fails there because a package ignores TeX’s output directory, such as minted 2.x, builds beside itself instead."
-msgstr "将 .aux、.log、SyncTeX 等临时文件放在项目隐藏的 .research/build 文件夹中，PDF 仍保留在文档旁边。若某个宏包不遵循 TeX 的输出目录（例如 minted 2.x）导致文档在那里编译失败，该文档会改为在其所在文件夹中编译。"
 
 #: src/plugins/plugin-details.tsx
 msgid "Keep {current}"
@@ -11993,6 +12001,10 @@ msgstr "大纲"
 msgctxt "tab style"
 msgid "Outlined"
 msgstr "描边"
+
+#: src/settings/settings-dialog.tsx
+msgid "Output folder"
+msgstr "output 子文件夹"
 
 #: src/project/arxiv-export.ts
 msgid "Over arXiv’s size limit"

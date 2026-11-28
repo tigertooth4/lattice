@@ -47,7 +47,7 @@ pub fn current_build<'a>(
     }
     let manifest = project::read_manifest(root).ok()?;
     let layout = beside::layout_for(root, layout);
-    let pdf = root.join(&document).with_extension("pdf");
+    let pdf = aux_files::pdf(root, &document, layout);
     if !pdf.is_file() || lacks_synctex(root, &document) || shown_pdf::replaced(root, &document) {
         log::info!("entry builds: {document} has no PDF and SyncTeX map of its own build");
         return None;
@@ -352,7 +352,7 @@ mod tests {
         if !tex() {
             return;
         }
-        for layout in [AuxFiles::Beside, AuxFiles::Hidden] {
+        for layout in [AuxFiles::Beside, AuxFiles::Hidden, AuxFiles::Output] {
             let root = sources();
             project::write_manifest(&root, &project::default_manifest("paper")).unwrap();
             let run = || {
@@ -369,7 +369,7 @@ mod tests {
             assert_eq!(current.pages, Some(1));
             assert_eq!(current.duration_ms, 0);
             // The digest a viewer of these bytes shows.
-            let bytes = fs::read(root.join("main.pdf")).unwrap();
+            let bytes = fs::read(aux_files::pdf(&root, &built.root_document, layout)).unwrap();
             assert_eq!(
                 crate::latex::built_pdf_digest(&root, &current.root_document),
                 Some(crate::review_pdf::digest(&bytes))
@@ -380,7 +380,11 @@ mod tests {
             assert!(run().success);
             assert!(current_build(&root, None, layout).is_some());
             // A PDF written over by something else builds again.
-            root.write("main.pdf", "%PDF-1.5 a collaborator's");
+            fs::write(
+                aux_files::pdf(&root, &built.root_document, layout),
+                "%PDF-1.5 a collaborator's",
+            )
+            .unwrap();
             assert!(current_build(&root, None, layout).is_none());
         }
     }

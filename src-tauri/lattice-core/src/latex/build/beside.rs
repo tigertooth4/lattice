@@ -45,7 +45,7 @@ const ASIDE: &str = ".research/cache/hidden-build-aside";
 /// Where a build of the project's compiled document puts its intermediate
 /// files: beside it when it is remembered here, else `layout`.
 pub(super) fn layout_for(root: &Path, layout: AuxFiles) -> AuxFiles {
-    if layout != AuxFiles::Hidden {
+    if layout == AuxFiles::Beside {
         return layout;
     }
     let document =
@@ -142,21 +142,23 @@ fn named_after(file: &str, job: &str) -> bool {
         })
 }
 
-/// After `hidden`, a failed hidden build: build once more beside the
-/// document with `build`, the hidden build's folder set aside meanwhile.
+/// After `failed` — a build in `failed_layout` (the hidden folder or the
+/// output folder) whose failure may be the folder's: build once more beside
+/// the document with `build`, the failed build's folder set aside meanwhile.
 /// Keep that build when the folder was what failed: it succeeds, or fails
 /// only on the writer's own errors, with no package output missing any more.
-/// Otherwise keep `hidden`, or the stop when the writer stopped it, with its
+/// Otherwise keep `failed`, or the stop when the writer stopped it, with its
 /// folder and PDF back as they were and what the second build left beside
 /// the document gone.
 pub(super) fn retry(
-    root: &Path, hidden: BuildResult,
+    root: &Path, failed: BuildResult, failed_layout: AuxFiles,
     build: impl FnOnce(AuxFiles) -> Result<(BuildResult, AuxFiles), String>,
 ) -> Result<(BuildResult, AuxFiles), String> {
-    let document = hidden.root_document.clone();
-    let pdf_path = root.join(&document).with_extension("pdf");
+    let document = failed.root_document.clone();
+    // The failed build's PDF, restored when the trial beside is not kept.
+    let pdf_path = aux_files::pdf(root, &document, failed_layout);
     let pdf = fs::read(&pdf_path).ok();
-    let folder = aux_files::folder(root, &document, AuxFiles::Hidden);
+    let folder = aux_files::folder(root, &document, failed_layout);
     let aside = root.join(ASIDE);
     let _ = fs::remove_dir_all(&aside);
     let set_aside = aside.parent().is_some_and(|parent| fs::create_dir_all(parent).is_ok())
@@ -179,16 +181,16 @@ pub(super) fn retry(
         beside.diagnostics.insert(0, note());
         return Ok((beside, AuxFiles::Beside));
     }
-    retire_other_layout(root, &document, AuxFiles::Hidden);
+    retire_other_layout(root, &document, failed_layout);
     let _ = match pdf {
         Some(bytes) => fs::write(&pdf_path, bytes),
         None => fs::remove_file(&pdf_path),
     };
     if stopped {
-        return Ok((beside, AuxFiles::Hidden));
+        return Ok((beside, failed_layout));
     }
     record_failure(root, &document);
-    Ok((hidden, AuxFiles::Hidden))
+    Ok((failed, failed_layout))
 }
 
 fn note() -> Diagnostic {
@@ -278,7 +280,7 @@ mod tests {
             diagnostics: Vec::new(),
             ..super::super::cancelled_build(started, "failed", "paper/main.tex")
         };
-        let (result, layout) = retry(&root, hidden, |layout| {
+        let (result, layout) = retry(&root, hidden, AuxFiles::Hidden, |layout| {
             assert_eq!(layout, AuxFiles::Beside);
             assert!(!root.join(".research/build/paper").exists());
             fs::write(root.join("paper/main.pdf"), "partial").unwrap();
@@ -343,10 +345,11 @@ mod tests {
         set_trusted(&root, true);
         let main = "\\documentclass{article}\n\\usepackage{minted}\n\\begin{document}\nOne.\n\\end{document}\n";
         fs::write(root.join("main.tex"), main).unwrap();
-        let (result, layout) = retry(&root, failed_hidden_build("main.tex"), |layout| {
-            Ok((failed_hidden_build("main.tex"), layout))
-        })
-        .unwrap();
+        let (result, layout) =
+            retry(&root, failed_hidden_build("main.tex"), AuxFiles::Hidden, |layout| {
+                Ok((failed_hidden_build("main.tex"), layout))
+            })
+            .unwrap();
         assert_eq!(layout, AuxFiles::Hidden);
         assert!(!result.diagnostics.iter().any(|item| item.code == Some("built-beside")));
 
@@ -368,10 +371,11 @@ mod tests {
         let root = project::create(&parent, "Beside").unwrap();
         set_trusted(&root, false);
         fs::write(root.join(".latexmkrc"), "$pdf_mode = 1;\n").unwrap();
-        let (_, layout) = retry(&root, failed_hidden_build("main.tex"), |layout| {
-            Ok((failed_hidden_build("main.tex"), layout))
-        })
-        .unwrap();
+        let (_, layout) =
+            retry(&root, failed_hidden_build("main.tex"), AuxFiles::Hidden, |layout| {
+                Ok((failed_hidden_build("main.tex"), layout))
+            })
+            .unwrap();
         assert_eq!(layout, AuxFiles::Hidden);
         assert!(!worth_trying(&root, &failed_hidden_build("main.tex")));
 
@@ -393,7 +397,10 @@ mod tests {
             ..super::super::cancelled_build(std::time::Instant::now(), "failed", "main.tex")
         };
         let (result, layout) =
-            retry(&root, failed_hidden_build("main.tex"), |layout| Ok((typo, layout))).unwrap();
+            retry(&root, failed_hidden_build("main.tex"), AuxFiles::Hidden, |layout| {
+                Ok((typo, layout))
+            })
+            .unwrap();
         assert_eq!(layout, AuxFiles::Beside);
         assert!(result.diagnostics.iter().any(|item| item.code == Some("built-beside")));
         assert!(result

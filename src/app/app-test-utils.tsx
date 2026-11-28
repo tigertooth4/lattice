@@ -405,7 +405,7 @@ export function deferred<T = void>() {
 export type Deferred<T = void> = ReturnType<typeof deferred<T>>;
 
 export function setAutoBuildMode(autoBuildMode: "manual" | "automatic") {
-  localStorage.setItem("lattice.build-preferences.v2", JSON.stringify({ autoBuildMode }));
+  localStorage.setItem("lattice.build-preferences.v3", JSON.stringify({ autoBuildMode }));
 }
 
 /** Switches the interface language the way a persisted user choice does. */

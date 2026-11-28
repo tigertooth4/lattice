@@ -2895,6 +2895,15 @@ msgstr "Before the first section"
 msgid "Before you start"
 msgstr "Before you start"
 
+#: src/settings/settings-dialog.tsx
+msgid "Beside the document"
+msgstr "Beside the document"
+
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Beside the document: as LaTeX tools leave them. Hidden: .aux, .log, SyncTeX and other intermediates in the project’s hidden .research/build folder, the PDF beside the document. Output folder: everything its build writes, the PDF included, in an output folder beside the document — a folder named exactly “output” is reserved for builds and never syncs to Overleaf or exports."
+msgstr "Beside the document: as LaTeX tools leave them. Hidden: .aux, .log, SyncTeX and other intermediates in the project’s hidden .research/build folder, the PDF beside the document. Output folder: everything its build writes, the PDF included, in an output folder beside the document — a folder named exactly “output” is reserved for builds and never syncs to Overleaf or exports."
+
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Beta"
 msgstr "Beta"
@@ -3156,6 +3165,11 @@ msgstr "Build failed without a captured log"
 #: src/build/build-result-text.ts
 msgid "Build failed: {issues}"
 msgstr "Build failed: {issues}"
+
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Build files"
+msgstr "Build files"
 
 #: src/app/use-build-pipeline.ts
 msgid "Build files cleaned"
@@ -7715,6 +7729,10 @@ msgstr "Hidden"
 msgid "Hidden files, project history, comments, sessions and credentials are excluded. Only saved files are copied"
 msgstr "Hidden files, project history, comments, sessions and credentials are excluded. Only saved files are copied"
 
+#: src/settings/settings-dialog.tsx
+msgid "Hidden folder"
+msgstr "Hidden folder"
+
 #: src/trellis/trellis-titlebar.tsx
 msgid "Hidden panels"
 msgstr "Hidden panels"
@@ -7739,11 +7757,6 @@ msgstr "Hide {name} panel"
 #: src/history/compare-versions.tsx
 msgid "Hide automatic versions"
 msgstr "Hide automatic versions"
-
-#: src/settings/settings-dialog.tsx
-#: src/settings/settings-search-index.ts
-msgid "Hide auxiliary files"
-msgstr "Hide auxiliary files"
 
 #: src/pdf/pdf-comment-column.tsx
 msgid "Hide comments"
@@ -8769,11 +8782,6 @@ msgstr "Keep"
 msgctxt "decimal places left blank"
 msgid "Keep"
 msgstr "Keep"
-
-#: src/settings/settings-dialog.tsx
-#: src/settings/settings-search-index.ts
-msgid "Keep .aux, .log, SyncTeX and other build files in the project’s hidden .research/build folder. The PDF stays beside the document. A document that fails there because a package ignores TeX’s output directory, such as minted 2.x, builds beside itself instead."
-msgstr "Keep .aux, .log, SyncTeX and other build files in the project’s hidden .research/build folder. The PDF stays beside the document. A document that fails there because a package ignores TeX’s output directory, such as minted 2.x, builds beside itself instead."
 
 #: src/plugins/plugin-details.tsx
 msgid "Keep {current}"
@@ -11993,6 +12001,10 @@ msgstr "Outline"
 msgctxt "tab style"
 msgid "Outlined"
 msgstr "Outlined"
+
+#: src/settings/settings-dialog.tsx
+msgid "Output folder"
+msgstr "Output folder"
 
 #: src/project/arxiv-export.ts
 msgid "Over arXiv’s size limit"

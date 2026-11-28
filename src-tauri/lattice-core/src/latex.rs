@@ -9,7 +9,8 @@
 //! - `compile_root` picks the document a build compiles: the manifest
 //!   default, or a standalone figure open in the editor, built once.
 //! - `aux_files` is where a build leaves the intermediate files: beside the
-//!   document, or in a hidden folder (a global setting).
+//!   document, in a hidden folder, or all in an `output` subfolder (a global
+//!   setting).
 //! - `build_log` turns latexmk's log into editor diagnostics and a trimmed
 //!   copy for the Log tab; `cjk_text` explains CJK text the build dropped.
 //! - `synctex` maps positions between the compiled PDF and its sources;
@@ -172,7 +173,9 @@ fn latexmk(root: &Path) -> Command {
 /// written where `layout` puts them (`aux_files`). The hidden folder is named
 /// by its full path: `-cd` changes folder before latexmk reads the option.
 /// latexmk hands TeX `-output-directory` and moves the PDF and SyncTeX map
-/// out beside the document after each pass that wrote them.
+/// out beside the document after each pass that wrote them; the output
+/// layout sets `-outdir` too, so the PDF and map stay in its folder with the
+/// rest.
 fn latexmk_into(root: &Path, layout: AuxFiles, document: &str) -> Command {
     let mut command = commands::command("latexmk");
     command.current_dir(root).arg("-cd").args(LATEXMK_OVERRIDES);
@@ -191,6 +194,15 @@ fn latexmk_into(root: &Path, layout: AuxFiles, document: &str) -> Command {
         // ignores the variable.
         #[cfg(not(windows))]
         command.args(["-e", "$emulate_aux = 1;"]);
+    }
+    if layout == AuxFiles::Output {
+        let folder = aux_files::folder(root, document, layout);
+        #[cfg(windows)]
+        let folder = PathBuf::from(crate::host_paths::tex_path(&folder));
+        // After the overrides: the last one wins. `-outdir` keeps the PDF in
+        // the folder, with the SyncTeX map and the intermediate files.
+        command.arg(format!("-outdir={}", folder.display()));
+        command.arg(format!("-auxdir={}", folder.display()));
     }
     unwrapped_log(&mut command);
     command
@@ -211,7 +223,7 @@ fn unwrapped_log(command: &mut Command) -> &mut Command {
 fn compiled_pdf_path(root: &Path) -> Result<PathBuf, String> {
     let manifest = project::read_manifest(root)?;
     let document = compiled_document(root, &manifest)?;
-    Ok(project::safe_path(root, &document)?.with_extension("pdf"))
+    Ok(aux_files::built_pdf(root, &document))
 }
 
 /// Whether the compiled PDF is missing the SyncTeX file that pairs with it.
@@ -222,10 +234,9 @@ fn synctex_missing(root: &Path) -> bool {
 }
 
 /// Whether the PDF of `document` (relative to `root`) exists without the
-/// SyncTeX file that pairs with it, beside it or in the hidden build folder.
+/// SyncTeX file that pairs with it, in the layout the last build wrote.
 fn lacks_synctex(root: &Path, document: &str) -> bool {
-    root.join(document).with_extension("pdf").is_file()
-        && aux_files::synctex(root, document).is_none()
+    aux_files::built_pdf(root, document).is_file() && aux_files::synctex(root, document).is_none()
 }
 
 /// Whether the project's compiled PDF does not exist yet: a project opened
