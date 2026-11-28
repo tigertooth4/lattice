@@ -12,6 +12,7 @@ import { SettingsSectionHeader } from "../components/ui/settings-section-header"
 import { SettingsGroup, SettingsRow } from "../components/ui/settings-row";
 import { SwitchField } from "../components/ui/switch-field";
 import { SettingsSelect } from "./settings-controls";
+import { PROVIDER_PRESETS } from "./model-endpoint-providers";
 import { restartAgentRuntime } from "../agent/agent-environment";
 import type { SettingsTab } from "../app-types";
 import { toMessage } from "../app-utils";
@@ -252,6 +253,41 @@ export function ModelEndpointSettings(props: { openTab: (tab: SettingsTab) => vo
         onSubmit={(event) => { event.preventDefault(); void save(keyUpdate); }}
       >
         <SettingsGroup title={t`Endpoint`} data-setting="model-endpoint-address">
+          <SettingsRow
+            label={t`Provider`}
+            description={t`Picks a domestic provider's OpenAI-compatible endpoint and its models; you still paste your own API key below. Everything stays editable.`}
+            data-setting="model-endpoint-provider"
+          >
+            <div className="model-endpoint-providers" role="group" aria-label={t`Provider`}>
+              {PROVIDER_PRESETS.map((preset) => (
+                <Button
+                  key={preset.id}
+                  size="compact"
+                  variant="secondary"
+                  type="button"
+                  aria-pressed={draft.baseUrl.trim() === preset.baseUrl}
+                  title={preset.consoleUrl}
+                  disabled={disabled}
+                  onClick={() => dispatch({
+                    type: "edit",
+                    draft: {
+                      protocol: preset.protocol,
+                      baseUrl: preset.baseUrl,
+                      models: preset.models.map((model) => ({
+                        id: model.id,
+                        contextWindow: String(model.contextWindow),
+                        maxTokens: String(model.maxTokens),
+                        images: model.images,
+                      })),
+                    },
+                  })}
+                >
+                  <span className="model-endpoint-provider-icon"><preset.Icon /></span>
+                  {preset.name}
+                </Button>
+              ))}
+            </div>
+          </SettingsRow>
           <SettingsRow label={t`Protocol`} description={t`How the endpoint expects requests.`}>
             <SettingsSelect
               label={t`Protocol`}
