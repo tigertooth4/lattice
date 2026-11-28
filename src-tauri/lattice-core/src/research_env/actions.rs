@@ -150,7 +150,8 @@ pub fn build_observation(build: &BuildResult) -> Value {
 }
 
 fn pdf_text(workspace: &Path, root: &str, page: Option<u32>) -> Result<Value, String> {
-    let pdf = project::safe_path(workspace, root)?.with_extension("pdf");
+    project::safe_path(workspace, root)?;
+    let pdf = latex::aux_files::built_pdf(workspace, root);
     if !pdf.is_file() {
         return Err("Compile the paper first: there is no PDF yet.".to_string());
     }

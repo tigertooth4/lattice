@@ -8,25 +8,34 @@
 //! project's folders: `paper/main.tex` builds into `.research/build/paper/`,
 //! its chapters' `.aux` into `.research/build/paper/chapters/`, the same
 //! shape as beside the document. Only the PDF stays where it was, beside the
-//! document.
+//! document. With [`AuxFiles::Output`] everything, the PDF included, goes to
+//! a folder named `output` beside the document: `paper/main.tex` builds into
+//! `paper/output/`, `main.tex` at the project root into `output/`.
 //!
 //! `.research/` is Lattice's own folder, so everything that must not see
 //! build files already leaves it alone: the project watcher (no rebuild
 //! loops), the project tree, Overleaf sync, project export, git and the
-//! arXiv pack's "never ship" list.
+//! arXiv pack's "never ship" list. The `output` folder is reserved for this
+//! layout everywhere a build product must not appear: Overleaf sync and
+//! project export exclude any folder named `output`, and the change filter
+//! treats one as generated (`src/build/build-inputs.ts`). A source folder
+//! genuinely named `output` does not sync or export on this fork.
 //!
 //! latexmk runs TeX with `-output-directory` set to that folder and moves the
 //! PDF and SyncTeX map out to the document's folder after each pass that
-//! wrote them. The map is then moved back in (`stow_synctex`), and `synctex`
-//! is pointed at it with `-d`.
+//! wrote them — except in the output layout, where `-output-directory` is
+//! also `-auxdir`, so the PDF and map stay in the folder with the rest. The
+//! map is then moved back in (`stow_synctex`), and `synctex` is pointed at it
+//! with `-d`.
 //!
 //! Readers do not ask which layout the setting names: switching it applies
-//! at the next build, so the files on disk are the last build's, in either
-//! place. They look in the hidden folder first and then beside the document.
-//! A build in one layout removes the other layout's files of its document
-//! first (`retire_other_layout`), so the two never mix and a stale `.log` or
-//! SyncTeX map from before the switch is never read. That first build after a
-//! switch starts without latexmk's incremental state and typesets in full.
+//! at the next build, so the files on disk are the last build's, in any of
+//! the three places. They look in the hidden folder first, then the output
+//! folder, then beside the document. A build in one layout removes both other
+//! layouts' files of its document first (`retire_other_layout`), so the
+//! layouts never mix and a stale `.log` or SyncTeX map from before the
+//! switch is never read. That first build after a switch starts without
+//! latexmk's incremental state and typesets in full.
 
 use serde::Deserialize;
 use std::fs;
@@ -34,6 +43,10 @@ use std::path::{Path, PathBuf};
 
 /// The hidden folder, relative to the project root, that mirrors its folders.
 pub(crate) const HIDDEN_FOLDER: &str = ".research/build";
+
+/// The folder beside a document that takes everything its build writes,
+/// the PDF included, in the output layout.
+pub(crate) const OUTPUT_FOLDER: &str = "output";
 
 /// A SyncTeX map: `-synctex=1` compresses it, an rc file's `-synctex=-1` does not.
 pub(crate) const SYNCTEX: [&str; 2] = ["synctex.gz", "synctex"];
@@ -48,7 +61,13 @@ pub enum AuxFiles {
     Beside,
     /// In `.research/build/`, mirroring the document's folder.
     Hidden,
+    /// In a folder named `output` beside the document, the PDF included.
+    Output,
 }
+
+/// The layouts a reader checks, in order: the last build leaves its files in
+/// exactly one (`retire_other_layout`), so the order only ranks leftovers.
+const READER_ORDER: [AuxFiles; 3] = [AuxFiles::Hidden, AuxFiles::Output, AuxFiles::Beside];
 
 /// The folder a build of `document` (relative to `root`) in `layout` writes
 /// its intermediate files to.
@@ -69,6 +88,8 @@ fn relative(document: &str, layout: AuxFiles) -> PathBuf {
         (AuxFiles::Beside, parent) => parent.map(Path::to_path_buf).unwrap_or_default(),
         (AuxFiles::Hidden, Some(parent)) => Path::new(HIDDEN_FOLDER).join(parent),
         (AuxFiles::Hidden, None) => PathBuf::from(HIDDEN_FOLDER),
+        (AuxFiles::Output, Some(parent)) => parent.join(OUTPUT_FOLDER),
+        (AuxFiles::Output, None) => PathBuf::from(OUTPUT_FOLDER),
     }
 }
 
@@ -79,21 +100,27 @@ pub(crate) fn in_layout(root: &Path, document: &str, extension: &str, layout: Au
 }
 
 /// The last build's `extension` file of `document` (`log`, `aux`, `blg`,
-/// `bcf`, `bbl`, `fls`): the hidden folder's when it has one, else the one
-/// beside the document, which may not exist either.
+/// `bcf`, `bbl`, `fls`): the hidden folder's when it has one, else the
+/// output folder's, else the one beside the document, which may not exist
+/// either.
 pub(crate) fn file(root: &Path, document: &str, extension: &str) -> PathBuf {
-    let hidden = in_layout(root, document, extension, AuxFiles::Hidden);
-    if hidden.is_file() {
-        return hidden;
-    }
-    in_layout(root, document, extension, AuxFiles::Beside)
+    READER_ORDER
+        .iter()
+        .find_map(|layout| {
+            let path = in_layout(root, document, extension, *layout);
+            path.is_file().then_some(path)
+        })
+        .unwrap_or_else(|| in_layout(root, document, extension, AuxFiles::Beside))
 }
 
 /// [`file`] relative to `root`, `/`-separated.
 pub(crate) fn relative_file(root: &Path, document: &str, extension: &str) -> String {
     let stem = Path::new(document).file_stem().unwrap_or_default().to_string_lossy();
-    let hidden = in_layout(root, document, extension, AuxFiles::Hidden).is_file();
-    let layout = if hidden { AuxFiles::Hidden } else { AuxFiles::Beside };
+    let layout = READER_ORDER
+        .iter()
+        .copied()
+        .find(|layout| in_layout(root, document, extension, *layout).is_file())
+        .unwrap_or(AuxFiles::Beside);
     let folder = relative_folder(document, layout);
     if folder.is_empty() {
         format!("{stem}.{extension}")
@@ -102,13 +129,47 @@ pub(crate) fn relative_file(root: &Path, document: &str, extension: &str) -> Str
     }
 }
 
+/// The layout `document`'s last build left its files in, for readers that
+/// must know where the PDF is: the first layout with a build's traces, else
+/// beside the document.
+pub(crate) fn last_layout(root: &Path, document: &str) -> AuxFiles {
+    READER_ORDER
+        .iter()
+        .copied()
+        .find(|layout| {
+            has_build(root, document, *layout)
+                // A PDF in a reserved build folder is a build's too, even
+                // when a fatal error left no log: a PDF alone beside the
+                // document is no build, though (a collaborator's synced
+                // PDF lands there).
+                || (*layout != AuxFiles::Beside && pdf(root, document, *layout).is_file())
+        })
+        .unwrap_or(AuxFiles::Beside)
+}
+
+/// The PDF a build of `document` in `layout` leaves. latexmk moves the PDF
+/// out of the hidden build folder to the document's own, so it is beside the
+/// document in every layout except the output one, which keeps everything,
+/// the PDF included, in its folder.
+pub(crate) fn pdf(root: &Path, document: &str, layout: AuxFiles) -> PathBuf {
+    match layout {
+        AuxFiles::Output => in_layout(root, document, "pdf", AuxFiles::Output),
+        _ => root.join(document).with_extension("pdf"),
+    }
+}
+
+/// The PDF of `document`'s last build, in whatever layout it ran.
+pub(crate) fn built_pdf(root: &Path, document: &str) -> PathBuf {
+    pdf(root, document, last_layout(root, document))
+}
+
 /// The SyncTeX map of `document`'s PDF, if the last build left one: in the
-/// hidden folder, else beside the PDF.
+/// hidden folder, else the output folder, else beside the PDF.
 pub(crate) fn synctex(root: &Path, document: &str) -> Option<PathBuf> {
-    [AuxFiles::Hidden, AuxFiles::Beside].into_iter().find_map(|layout| {
+    READER_ORDER.iter().find_map(|layout| {
         SYNCTEX
             .iter()
-            .map(|extension| in_layout(root, document, extension, layout))
+            .map(|extension| in_layout(root, document, extension, *layout))
             .find(|path| path.is_file())
     })
 }
@@ -118,9 +179,9 @@ pub(crate) fn synctex_in(root: &Path, document: &str, layout: AuxFiles, gz: bool
     in_layout(root, document, if gz { SYNCTEX[0] } else { SYNCTEX[1] }, layout)
 }
 
-/// Remove `document`'s SyncTeX maps in both layouts.
+/// Remove `document`'s SyncTeX maps in every layout.
 pub(crate) fn remove_synctex(root: &Path, document: &str) {
-    for layout in [AuxFiles::Hidden, AuxFiles::Beside] {
+    for layout in READER_ORDER {
         remove_synctex_in(root, document, layout);
     }
 }
@@ -159,11 +220,12 @@ pub(crate) fn has_build(root: &Path, document: &str, layout: AuxFiles) -> bool {
         .any(|extension| in_layout(root, document, extension, layout).is_file())
 }
 
-/// The layout a build in `layout` replaces: the other one.
-pub(crate) fn other(layout: AuxFiles) -> AuxFiles {
+/// The layouts a build in `layout` replaces: the other two.
+pub(crate) fn others(layout: AuxFiles) -> [AuxFiles; 2] {
     match layout {
-        AuxFiles::Beside => AuxFiles::Hidden,
-        AuxFiles::Hidden => AuxFiles::Beside,
+        AuxFiles::Beside => [AuxFiles::Hidden, AuxFiles::Output],
+        AuxFiles::Hidden => [AuxFiles::Beside, AuxFiles::Output],
+        AuxFiles::Output => [AuxFiles::Beside, AuxFiles::Hidden],
     }
 }
 
@@ -193,6 +255,26 @@ mod tests {
     }
 
     #[test]
+    fn the_output_folder_sits_beside_the_document() {
+        let root = Path::new("/p");
+        assert_eq!(folder(root, "main.tex", AuxFiles::Output), Path::new("/p/output"));
+        assert_eq!(folder(root, "paper/main.tex", AuxFiles::Output), Path::new("/p/paper/output"));
+        assert_eq!(relative_folder("main.tex", AuxFiles::Output), "output");
+        assert_eq!(relative_folder("paper/main.tex", AuxFiles::Output), "paper/output");
+        // The PDF stays in the output layout's folder, beside it in the others.
+        assert_eq!(
+            pdf(root, "paper/main.tex", AuxFiles::Output),
+            Path::new("/p/paper/output/main.pdf")
+        );
+        assert_eq!(pdf(root, "paper/main.tex", AuxFiles::Hidden), Path::new("/p/paper/main.pdf"));
+        assert_eq!(pdf(root, "paper/main.tex", AuxFiles::Beside), Path::new("/p/paper/main.pdf"));
+        // Every layout retires the other two.
+        assert_eq!(others(AuxFiles::Beside), [AuxFiles::Hidden, AuxFiles::Output]);
+        assert_eq!(others(AuxFiles::Hidden), [AuxFiles::Beside, AuxFiles::Output]);
+        assert_eq!(others(AuxFiles::Output), [AuxFiles::Beside, AuxFiles::Hidden]);
+    }
+
+    #[test]
     fn a_reader_takes_the_hidden_folders_file_first() {
         let root = TempDir::new("aux-files-read");
         assert_eq!(file(&root, "paper/main.tex", "log"), root.join("paper/main.log"));
@@ -207,6 +289,24 @@ mod tests {
         );
         assert_eq!(relative_file(&root, "paper/main.tex", "bbl"), ".research/build/paper/main.bbl");
         assert_eq!(relative_file(&root, "main.tex", "bbl"), "main.bbl");
+        // The output layout ranks between the hidden folder and beside.
+        root.write("paper/output/main.log", "output");
+        assert_eq!(
+            file(&root, "paper/main.tex", "log"),
+            root.join(".research/build/paper/main.log")
+        );
+        assert_eq!(relative_file(&root, "paper/main.tex", "log"), ".research/build/paper/main.log");
+        fs::remove_file(root.join(".research/build/paper/main.log")).unwrap();
+        assert_eq!(file(&root, "paper/main.tex", "log"), root.join("paper/output/main.log"));
+        assert_eq!(relative_file(&root, "paper/main.tex", "log"), "paper/output/main.log");
+        assert_eq!(
+            pdf(&root, "paper/main.tex", AuxFiles::Output),
+            root.join("paper/output/main.pdf")
+        );
+        assert_eq!(built_pdf(&root, "paper/main.tex"), root.join("paper/output/main.pdf"));
+        fs::remove_file(root.join("paper/output/main.log")).unwrap();
+        assert_eq!(file(&root, "paper/main.tex", "log"), root.join("paper/main.log"));
+        assert_eq!(built_pdf(&root, "paper/main.tex"), root.join("paper/main.pdf"));
     }
 
     #[test]

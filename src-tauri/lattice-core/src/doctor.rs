@@ -199,7 +199,7 @@ fn kpsewhich_check(
 fn project_pdf_fonts(root: &Path) -> Option<DoctorCheck> {
     let manifest = project::read_manifest(root).ok()?;
     let document = latex::default_root(&manifest)?;
-    let pdf_path = project::safe_path(root, &document.path).ok()?.with_extension("pdf");
+    let pdf_path = latex::aux_files::built_pdf(root, &document.path);
     let Some(venue) = latex::document_venue(root, &document.path) else {
         let detail = format!(
             "{} loads no NeurIPS, ICML, ICLR or CVPR template, so no conference font rule applies to its PDF.",

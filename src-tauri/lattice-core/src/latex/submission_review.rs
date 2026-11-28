@@ -151,9 +151,12 @@ fn review_document(root: &Path, document: &str) -> SubmissionReview {
         review.mode = Some(mode);
         review.findings = findings;
     }
+    // The built PDF, wherever the last build left it: beside the document,
+    // or in the output layout's folder.
     let pdf = project::safe_path(root, document)
         .ok()
-        .and_then(|path| fs::read(path.with_extension("pdf")).ok());
+        .map(|_| super::aux_files::built_pdf(root, document))
+        .and_then(|path| fs::read(path).ok());
     let Some(pdf) = pdf else { return review };
     review.pdf = true;
     let text = pdf_fonts::pdf_text(&pdf);

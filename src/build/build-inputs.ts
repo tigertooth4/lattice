@@ -21,6 +21,14 @@ const GENERATED_FOR_DOCUMENT = /^(?:\.(?:pdf|bbl|idx|ind|ist|gl[os]|ac[nr]|alg|l
 const GENERATED_FOLDER = /^(?:_minted[^/]*|svg-inkscape)(?:\/|$)/;
 
 /**
+ * A folder named exactly `output` beside a document is that build's own when
+ * the output layout is on; the Rust side reserves the name and excludes it
+ * from Overleaf sync and exports (lattice-core/src/util.rs), and anything in
+ * it cannot have changed what a build compiles.
+ */
+const BUILD_OUTPUT_FOLDER = /(?:^|\/)output(?:\/|$)/;
+
+/**
  * The temporary `ProjectFs::atomic_write` writes beside a file and renames over it;
  * a bibliography's keeps a `.bib` ending so the agent guard refuses it too.
  */
@@ -37,6 +45,7 @@ export function isBuildOutput(path: string, rootDocuments: readonly string[]): b
   if (!file) return false;
   if (
     file === ".git" || file.startsWith(".git/") || GENERATED_FOLDER.test(file) || GENERATED_FILE.test(file)
+    || BUILD_OUTPUT_FOLDER.test(file)
     || ATOMIC_WRITE_TEMPORARY.test(file)
   ) {
     return true;

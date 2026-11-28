@@ -417,7 +417,7 @@ impl Connection {
 /// build, in whichever layout it was built (see `aux_files`).
 fn latexmk_file(root: &Path, document: &Path, extension: &str) -> Option<PathBuf> {
     let document = document.to_string_lossy();
-    [AuxFiles::Hidden, AuxFiles::Beside]
+    [AuxFiles::Hidden, AuxFiles::Output, AuxFiles::Beside]
         .into_iter()
         .map(|layout| in_layout(root, &document, extension, layout))
         .find(|path| path.is_file())

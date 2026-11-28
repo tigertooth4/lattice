@@ -40,17 +40,22 @@ export type RecentProject = {
   missing?: boolean;
 };
 type AutoBuildMode = "manual" | "automatic";
+/** Where a build leaves the files it writes, as the `AuxFiles` layout Lattice builds with. */
+export type AuxFilesLocation = "beside" | "hidden" | "output";
 /**
- * How builds run, in every project. `hiddenBuildFiles`: builds keep their
- * intermediate files (`.aux`, `.log`, the SyncTeX map, …) in the project's
- * hidden `.research/build/` folder instead of beside each document; the PDF
- * stays beside it (src-tauri/lattice-core/src/latex/aux_files.rs).
+ * How builds run, in every project. `auxFiles`: where builds leave their
+ * files — beside each document; in the project's hidden `.research/build/`
+ * folder (the PDF stays beside the document); or in an `output` folder
+ * beside each document, the PDF included
+ * (src-tauri/lattice-core/src/latex/aux_files.rs).
  */
-export type BuildPreferences = { autoBuildMode: AutoBuildMode; hiddenBuildFiles: boolean };
+export type BuildPreferences = { autoBuildMode: AutoBuildMode; auxFiles: AuxFilesLocation };
 
 export const RECENT_PROJECTS_KEY = "lattice.recent-projects.v1";
 export const THEME_PREFERENCE_KEY = "lattice.theme-preference.v1";
-export const BUILD_PREFERENCES_KEY = "lattice.build-preferences.v2";
+export const BUILD_PREFERENCES_KEY = "lattice.build-preferences.v3";
+/** v2's boolean `hiddenBuildFiles`, read once to migrate it into `auxFiles`. */
+const LEGACY_BUILD_PREFERENCES_KEY = "lattice.build-preferences.v2";
 const SPLIT_RATIO_KEY = "lattice.split-ratio.v1";
 const BIB_LIST_RATIO_KEY = "lattice.bib-list-ratio.v1";
 const LAST_FILE_KEY = "lattice.last-file.v1";
@@ -239,10 +244,16 @@ export function loadThemePreference(): ThemePreference {
 }
 
 export function loadBuildPreferences(): BuildPreferences {
-  const stored = safely(() => JSON.parse(localStorage.getItem(BUILD_PREFERENCES_KEY) ?? "null"), null);
+  // v2 stored a boolean `hiddenBuildFiles` instead of the three-way
+  // `auxFiles`; a v3 record wins, a v2 one migrates (`hiddenBuildFiles: true`
+  // becomes the hidden layout, its `autoBuildMode` carries over as-is).
+  const stored = safely(() => JSON.parse(localStorage.getItem(BUILD_PREFERENCES_KEY) ?? "null"), null)
+    ?? safely(() => JSON.parse(localStorage.getItem(LEGACY_BUILD_PREFERENCES_KEY) ?? "null"), null);
   return {
     autoBuildMode: oneOf<AutoBuildMode>(stored?.autoBuildMode, ["manual"], "automatic"),
-    hiddenBuildFiles: stored?.hiddenBuildFiles === true,
+    auxFiles: stored?.hiddenBuildFiles === true
+      ? "hidden"
+      : oneOf<AuxFilesLocation>(stored?.auxFiles, ["beside", "hidden", "output"], "beside"),
   };
 }
 
