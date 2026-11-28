@@ -15,4 +15,5 @@ export const SYNARA_RUNTIME_INPUTS = [
   "scripts/lib/runtime-prune.mjs",
   "scripts/lib/synara-server-prune.mjs",
   "scripts/lib/synara-build-output.mjs",
+  "scripts/lib/synara-cli-build-watchdog.mjs",
 ];

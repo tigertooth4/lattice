@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { basename, delimiter, dirname, join, relative, resolve } from "node:path";
 import { codesign, signMachOTree, signingIdentity } from "./lib/codesign.mjs";
 import { assertFreshSynaraBuild } from "./lib/synara-build-output.mjs";
+import { runCliBuildWithTeardownWatchdog } from "./lib/synara-cli-build-watchdog.mjs";
 import { pruneServerRuntime } from "./lib/synara-server-prune.mjs";
 import { capture, projectRoot, readJson, removePath, run, sha256, treeBytes, walkFiles, writeJson } from "./lib/util.mjs";
 import { NODE_RELEASES as TARGETS, prepareNodeRuntime } from "./lib/node-runtime.mjs";
@@ -315,8 +316,11 @@ function signMacRuntime(stageRoot) {
  * `dist` happened to be left on disk -- a release could ship code months older
  * than the pinned revision while the manifest reported the pin. Resolving the
  * command from the workspace and running it directly removes that failure mode.
+ *
+ * apps/server additionally runs under runCliBuildWithTeardownWatchdog; see
+ * there for why. The web build keeps the plain synchronous run.
  */
-function buildWorkspace(workspaceDirectory, bun) {
+async function buildWorkspace(workspaceDirectory, bun) {
   const workspaceRoot = join(sourceRoot, workspaceDirectory);
   const manifest = readJson(join(workspaceRoot, "package.json"));
   const command = manifest.scripts?.build;
@@ -331,7 +335,12 @@ function buildWorkspace(workspaceDirectory, bun) {
     process.env.PATH ?? "",
   ].join(delimiter);
   const [shell, flag] = process.platform === "win32" ? ["cmd", "/c"] : ["sh", "-c"];
-  run(shell, [flag, command], { cwd: workspaceRoot, env: { ...process.env, PATH } });
+  const env = { ...process.env, PATH };
+  if (workspaceDirectory === "apps/server") {
+    await runCliBuildWithTeardownWatchdog(shell, flag, command, workspaceRoot, env, sourceRoot);
+    return;
+  }
+  run(shell, [flag, command], { cwd: workspaceRoot, env });
 }
 
 // ---------------------------------------------------------------------------
@@ -441,13 +450,13 @@ if (webBuildReused) {
 } else {
   mkdirSync(cacheRoot, { recursive: true });
   rmSync(webBuildCachePath, { force: true });
-  buildWorkspace("apps/web", bun);
+  await buildWorkspace("apps/web", bun);
   if (!existsSync(webArtifact)) {
     throw new Error("The Synara web build did not produce apps/web/dist/index.html.");
   }
   writeJson(webBuildCachePath, { webBuildKey });
 }
-buildWorkspace("apps/server", bun);
+await buildWorkspace("apps/server", bun);
 
 // Device input, accessibility, and video use a native helper compiled against
 // the user's Xcode on first attach. The server build must stage its sources
