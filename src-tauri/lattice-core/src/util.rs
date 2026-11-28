@@ -47,6 +47,17 @@ pub(crate) fn in_package_cache_folder(relative: &str) -> bool {
     })
 }
 
+/// Whether `relative` (forward slashes) is in a folder named exactly
+/// `output`: the build-output folder of the "everything into output/"
+/// layout (`latex::aux_files`), which holds only generated files, the
+/// compiled PDF included. The tree shows it, but Overleaf sync, project
+/// export and the change filter (`src/build/build-inputs.ts`) leave it out.
+/// The name is reserved project-wide for that on this fork: a source folder
+/// genuinely named `output` does not sync or export either.
+pub(crate) fn in_build_output_folder(relative: &str) -> bool {
+    relative.split('/').any(|name| name == "output")
+}
+
 /// Lowercase hex SHA-256 of `bytes`.
 pub fn sha256_hex(bytes: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(bytes))

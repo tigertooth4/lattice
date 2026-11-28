@@ -124,11 +124,13 @@ pub fn clean<'a>(root: &Path, target: impl Into<BuildTarget<'a>>) -> Result<Stri
     clean_layouts(root, &document)
 }
 
-/// [`clean`] of `document`, relative to `root`, in both layouts.
+/// [`clean`] of `document`, relative to `root`, in every layout.
 fn clean_layouts(root: &Path, document: &str) -> Result<String, String> {
     let mut logs = vec![clean_layout(root, document, AuxFiles::Beside)?];
-    if aux_files::has_build(root, document, AuxFiles::Hidden) {
-        logs.push(clean_layout(root, document, AuxFiles::Hidden)?);
+    for layout in [AuxFiles::Hidden, AuxFiles::Output] {
+        if aux_files::has_build(root, document, layout) {
+            logs.push(clean_layout(root, document, layout)?);
+        }
     }
     Ok(logs.join("\n"))
 }
@@ -137,7 +139,8 @@ fn clean_layouts(root: &Path, document: &str) -> Result<String, String> {
 /// latexmk reads that folder's `.fdb_latexmk` for what the build generated,
 /// such as each `\include`d chapter's `.aux`. In the hidden folder only:
 /// latexmk also cleans its output folder, which for a build is the
-/// document's own and may hold a build beside it.
+/// document's own and may hold a build beside it. The output layout's
+/// `-outdir`/`-auxdir` are `latexmk_into`'s.
 fn clean_layout(root: &Path, document: &str, layout: AuxFiles) -> Result<String, String> {
     let mut command = latexmk_into(root, layout, document);
     if layout == AuxFiles::Hidden {
@@ -158,21 +161,28 @@ fn clean_layout(root: &Path, document: &str, layout: AuxFiles) -> Result<String,
 }
 
 /// Before a build of `document` in `layout`: remove what a build in the
-/// other layout left, so its `.log` or SyncTeX map is never read as this
+/// other layouts left, so their `.log` or SyncTeX map is never read as this
 /// build's (`aux_files`). latexmk's state goes with it, so this build
 /// typesets in full, once.
 ///
-/// The other layout's SyncTeX map goes even when nothing else of that build
-/// is left: latexmk's clean keeps it, as a final output, and readers would
-/// take it for this build's. So does the hidden folder's bibliography, which
-/// that clean keeps too and which only a build put there. latexmk's clean
-/// leaves two more kinds of file behind, removed here: each `\include`d
-/// chapter's `.aux`, which the recorder names, and the bibliography BibTeX or
-/// biber made beside the document, which its `.blg` beside it shows. A
-/// `.bbl` with no `.blg` there is the writer's own, as in a paper downloaded
-/// from arXiv, and stays.
+/// The other layouts' SyncTeX maps go even when nothing else of those builds
+/// is left: latexmk's clean keeps them, as final outputs, and readers would
+/// take them for this build's. So does the hidden folder's bibliography,
+/// which that clean keeps too and which only a build put there. latexmk's
+/// clean leaves two more kinds of file behind, removed here: each
+/// `\include`d chapter's `.aux`, which the recorder names, and the
+/// bibliography BibTeX or biber made beside the document, which its `.blg`
+/// beside it shows. A `.bbl` with no `.blg` there is the writer's own, as in
+/// a paper downloaded from arXiv, and stays. A build in the output layout
+/// keeps its PDF in that folder, and latexmk's clean (even `-C` is not run
+/// here) leaves it: it goes here, once the folder is emptied.
 fn retire_other_layout(root: &Path, document: &str, layout: AuxFiles) {
-    let other = aux_files::other(layout);
+    for other in aux_files::others(layout) {
+        retire_layout(root, document, other);
+    }
+}
+
+fn retire_layout(root: &Path, document: &str, other: AuxFiles) {
     aux_files::remove_synctex_in(root, document, other);
     if other == AuxFiles::Hidden {
         remove_bibliography(root, document, other);
@@ -190,6 +200,9 @@ fn retire_other_layout(root: &Path, document: &str, layout: AuxFiles) {
     }
     if bibliography {
         remove_bibliography(root, document, other);
+    }
+    if other == AuxFiles::Output {
+        let _ = fs::remove_file(aux_files::pdf(root, document, AuxFiles::Output));
     }
 }
 
@@ -363,11 +376,11 @@ fn build_passes(
             result = run_latexmk(root, true, active, steps, layout)?;
         }
     }
-    if layout == AuxFiles::Hidden && result.success {
+    if layout != AuxFiles::Beside && result.success {
         beside::forget_failure(root, &result.root_document);
     }
-    if layout == AuxFiles::Hidden && beside::worth_trying(root, &result) {
-        return beside::retry(root, result, |layout| {
+    if layout != AuxFiles::Beside && beside::worth_trying(root, &result) {
+        return beside::retry(root, result, layout, |layout| {
             build_passes(root, force, unattended, active, target, steps, layout)
         });
     }
@@ -445,7 +458,9 @@ fn run_latexmk_with(
     };
 
     retire_other_layout(root, &document, layout);
-    let pdf_path = root_document.with_extension("pdf");
+    // Where this layout's build leaves the PDF: beside the document, except
+    // the output layout, which keeps it in its folder.
+    let pdf_path = aux_files::pdf(root, &document, layout);
     let hidden_log = aux_files::folder(root, &document, AuxFiles::Hidden)
         .join(Path::new(&document).with_extension("log").file_name().unwrap_or_default());
     let before = (stamp(&pdf_path), stamp(&hidden_log));

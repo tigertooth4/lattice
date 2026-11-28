@@ -294,8 +294,9 @@ pub fn heading_pages(root: &Path, headings: &[SourceLine]) -> Result<Vec<Option<
 }
 
 /// `document` (a root document's own preview tab), else the compiled
-/// document (a one-off root, else the default), and its PDF (relative to
-/// `root`), once that PDF exists and has SyncTeX data to search.
+/// document (a one-off root, else the default), and its PDF, once that PDF
+/// exists and has SyncTeX data to search. The PDF is beside the document in
+/// every layout except the output one, which keeps it in its own folder.
 fn synced_pdf(
     root: &Path, document: Option<&str>, unbuilt: &str,
 ) -> Result<(String, PathBuf), String> {
@@ -310,10 +311,13 @@ fn synced_pdf(
         }
         None => compiled_document(root, &project::read_manifest(root)?)?,
     };
-    let pdf = Path::new(&document).with_extension("pdf");
-    if !root.join(&pdf).is_file() {
+    let pdf = aux_files::pdf(root, &document, aux_files::last_layout(root, &document));
+    if !pdf.is_file() {
         return Err(unbuilt.to_string());
     }
+    // Project-relative, as every consumer of this path joins it onto `root`
+    // (and `synctex edit` resolves it against its working directory).
+    let pdf = pdf.strip_prefix(root).map(Path::to_path_buf).unwrap_or(pdf);
     // Missing SyncTeX data is not "this line is not in the PDF": the whole map
     // is absent, and every line would answer the same. Say so once here rather
     // than sending the reader looking for a paragraph that is on the page.
@@ -335,7 +339,9 @@ fn read_map(root: &Path, document: &str) -> Option<String> {
 fn run_synctex(root: &Path, document: &str, args: &[String], lead: &str) -> Result<String, String> {
     let mut command = commands::command("synctex");
     command.current_dir(root).args(args);
-    let pdf_folder = root.join(document).parent().map(Path::to_path_buf);
+    // The map's folder when it is not the PDF's own (`-d` names it): the
+    // hidden build folder, for a hidden build's PDF beside the document.
+    let pdf_folder = aux_files::built_pdf(root, document).parent().map(Path::to_path_buf);
     if let Some(folder) = aux_files::synctex(root, document)
         .and_then(|map| map.parent().map(Path::to_path_buf))
         .filter(|folder| Some(folder) != pdf_folder.as_ref())

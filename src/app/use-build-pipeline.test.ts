@@ -80,12 +80,32 @@ describe("where a build leaves its intermediate files", () => {
     const view = renderPipeline(async () => result());
     const buildArgs = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === "build_project").map(([, args]) => args);
     await act(() => view.result.current.runBuild(false, { requested: true }));
-    localStorage.setItem(BUILD_PREFERENCES_KEY, JSON.stringify({ autoBuildMode: "automatic", hiddenBuildFiles: true }));
+    localStorage.setItem(BUILD_PREFERENCES_KEY, JSON.stringify({ autoBuildMode: "automatic", auxFiles: "hidden" }));
     await act(() => view.result.current.runBuild(false, { requested: true }));
     expect(buildArgs()).toEqual([
       expect.objectContaining({ auxFiles: "beside" }),
       expect.objectContaining({ auxFiles: "hidden" }),
     ]);
+  });
+
+  it("asks for the output folder when Settings picks it, from the next build on", async () => {
+    const view = renderPipeline(async () => result());
+    const buildArgs = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === "build_project").map(([, args]) => args);
+    await act(() => view.result.current.runBuild(false, { requested: true }));
+    localStorage.setItem(BUILD_PREFERENCES_KEY, JSON.stringify({ autoBuildMode: "automatic", auxFiles: "output" }));
+    await act(() => view.result.current.runBuild(false, { requested: true }));
+    expect(buildArgs()).toEqual([
+      expect.objectContaining({ auxFiles: "beside" }),
+      expect.objectContaining({ auxFiles: "output" }),
+    ]);
+  });
+
+  it("migrates v2's hiddenBuildFiles flag to the hidden layout", async () => {
+    localStorage.setItem("lattice.build-preferences.v2", JSON.stringify({ autoBuildMode: "automatic", hiddenBuildFiles: true }));
+    const view = renderPipeline(async () => result());
+    await act(() => view.result.current.runBuild(false, { requested: true }));
+    expect(vi.mocked(invoke).mock.calls.find(([command]) => command === "build_project")?.[1])
+      .toEqual(expect.objectContaining({ auxFiles: "hidden" }));
   });
 });
 
