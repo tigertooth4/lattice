@@ -126,4 +126,35 @@ describe("ModelEndpointSettings", () => {
     // The agent may run in another window, so removing restarts it too.
     expect(calls("synara_restart")).toHaveLength(1);
   });
+
+  it("fills the form from a domestic provider preset, keeping the typed key", async () => {
+    respond({ get_model_endpoint: EMPTY });
+    render(<ModelEndpointSettings openTab={vi.fn()} />);
+    await screen.findByLabelText("Address");
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "DeepSeek" }));
+
+    expect(screen.getByLabelText<HTMLInputElement>("Address").value).toBe("https://api.deepseek.com");
+    expect(screen.getAllByLabelText<HTMLInputElement>("Model name")[0].value).toBe("deepseek-flash");
+    expect(screen.getAllByLabelText<HTMLInputElement>("Context window")[0].value).toBe("1000000");
+    expect(screen.getAllByLabelText<HTMLInputElement>("Max output")[0].value).toBe("384000");
+    expect(screen.getAllByLabelText<HTMLInputElement>("Accepts images")[0].checked).toBe(true);
+    // The preset only fills the endpoint; a key typed before it stays.
+    expect(screen.getByLabelText<HTMLInputElement>("API key").value).toBe("sk-secret");
+    // And the chosen preset marks itself.
+    expect(screen.getByRole("button", { name: "DeepSeek" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Qwen" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("fills the Zhipu preset with its OpenAI-compatible gateway", async () => {
+    respond({ get_model_endpoint: EMPTY });
+    render(<ModelEndpointSettings openTab={vi.fn()} />);
+    await screen.findByLabelText("Address");
+    fireEvent.click(screen.getByRole("button", { name: "智谱 GLM" }));
+
+    expect(screen.getByLabelText<HTMLInputElement>("Address").value).toBe("https://open.bigmodel.cn/api/paas/v4");
+    expect(screen.getAllByLabelText<HTMLInputElement>("Model name")[0].value).toBe("glm-5.3");
+    expect(screen.getAllByLabelText<HTMLInputElement>("Context window")[0].value).toBe("1000000");
+    expect(screen.getByRole("button", { name: "智谱 GLM" })).toHaveAttribute("aria-pressed", "true");
+  });
 });
