@@ -12771,6 +12771,10 @@ msgstr "屏幕取色"
 msgid "Picked"
 msgstr "所选"
 
+#: src/settings/model-endpoint-settings.tsx
+msgid "Picks a domestic provider's OpenAI-compatible endpoint and its models; you still paste your own API key below. Everything stays editable."
+msgstr "选择一个国内大模型厂商的 OpenAI 兼容端点及其模型；密钥仍需在下方自行粘贴，填写后每一项都可继续修改。"
+
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Piecewise definition"
 msgstr "分段定义"
@@ -13187,6 +13191,10 @@ msgstr "协议"
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Proves / turnstile"
 msgstr "推出 / 断言符"
+
+#: src/settings/model-endpoint-settings.tsx
+msgid "Provider"
+msgstr "提供商"
 
 #: src/onboarding/get-started-panel.tsx
 msgid "Provider settings"

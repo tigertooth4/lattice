@@ -12771,6 +12771,10 @@ msgstr "Pick color from screen"
 msgid "Picked"
 msgstr "Picked"
 
+#: src/settings/model-endpoint-settings.tsx
+msgid "Picks a domestic provider's OpenAI-compatible endpoint and its models; you still paste your own API key below. Everything stays editable."
+msgstr "Picks a domestic provider's OpenAI-compatible endpoint and its models; you still paste your own API key below. Everything stays editable."
+
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Piecewise definition"
 msgstr "Piecewise definition"
@@ -13187,6 +13191,10 @@ msgstr "Protocol"
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Proves / turnstile"
 msgstr "Proves / turnstile"
+
+#: src/settings/model-endpoint-settings.tsx
+msgid "Provider"
+msgstr "Provider"
 
 #: src/onboarding/get-started-panel.tsx
 msgid "Provider settings"
