@@ -29,6 +29,7 @@ export type OpenDocumentsDeps = {
   onSaved: (root: string, paths: readonly string[]) => void;
   /** The open file changed on disk behind the editor (an agent, another app). */
   onDiskEdit: (path: string) => void;
+  formatOnSave: boolean;
   /** Saves follow a pause in typing; with automatic builds on, a build follows each save. */
   autoBuild: {
     enabled: boolean;
@@ -141,6 +142,12 @@ export function useDocumentStore(deps: OpenDocumentsDeps) {
   const renderedRef = useLatestRef({ project, file, paper, asset, paperView, paperDirty, assetPaths });
 
   // ---- Buffer primitives -----------------------------------------------------------------------------------------
+  const formattedTextRef = useRef<string | null>(null);
+  const setFormattedText = useCallback((value: string) => {
+    formattedTextRef.current = value;
+    setText(value);
+  }, [setText]);
+  const isFormattedText = useCallback((value: string) => formattedTextRef.current === value && textRef.current === value, [textRef]);
   const paperBuffersDirty = useCallback(() => (
     paperMarkdownRef.current !== savedPaperMarkdownRef.current || paperBlogRef.current !== savedPaperBlogRef.current
   ), [paperBlogRef, paperMarkdownRef, savedPaperBlogRef, savedPaperMarkdownRef]);
@@ -233,7 +240,7 @@ export function useDocumentStore(deps: OpenDocumentsDeps) {
     depsRef, autoBuildEnabled: deps.autoBuild.enabled, documentsStore,
     project, projectRoot, projectRef, projectOperationGenerationRef, captureProjectScope,
     // Buffers.
-    file, setFile, fileRef, text, textRef, setText, savedText, savedRef, setSavedText,
+    file, setFile, fileRef, text, textRef, setText, setFormattedText, isFormattedText, savedText, savedRef, setSavedText,
     asset, setAsset, assetRef, paper, setPaper,
     paperMarkdown, paperMarkdownRef, savedPaperMarkdown, savedPaperMarkdownRef, setSavedPaperMarkdown,
     paperBlog, paperBlogRef, savedPaperBlog, savedPaperBlogRef, setSavedPaperBlog,

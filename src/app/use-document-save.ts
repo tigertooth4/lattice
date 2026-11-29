@@ -3,12 +3,12 @@ import { useLingui } from "@lingui/react/macro";
 import { invoke } from "@tauri-apps/api/core";
 import { toMessage } from "../app-utils";
 import { formatBibDocument } from "../papers/bib-format";
-import { notifyError } from "../telemetry/app-notify";
+import { notifyError, notifyWarning } from "../telemetry/app-notify";
 import { showWarning } from "./notify";
 import type { EditorWriteResult } from "./open-slide-writes";
 import { paperDocumentPath } from "./paper-documents";
 import { UNREAD_DISK_VERSION } from "./read-document";
-import { createSaveActivity, NOTHING_SAVED, trackSave, type SaveStatus } from "./save-activity";
+import { createSaveActivity, NOTHING_SAVED, trackSave, type SaveOptions, type SaveStatus } from "./save-activity";
 import { isVanished, type DocumentStore } from "./use-document-store";
 import { noteHostFileWrites } from "../agent/agent-host-writes";
 
@@ -25,9 +25,9 @@ export function useDocumentSave(store: DocumentStore) {
   "use no memo";
   const { t } = useLingui();
   const {
-    depsRef, projectRoot, renderedRef, fileRef, textRef, savedRef, setText, takeOutsideText, setSavedText,
+    depsRef, projectRoot, renderedRef, fileRef, textRef, savedRef, setFormattedText, takeOutsideText, setSavedText, captureProjectScope,
     paperMarkdownRef, savedPaperMarkdownRef, setSavedPaperMarkdown, paperBlogRef, savedPaperBlogRef, setSavedPaperBlog,
-    diskVersionRef, vanishedRef,
+    diskVersionRef, vanishedRef, intentRef,
   } = store;
   // Saves in flight, which the disk poll waits out.
   const saveActivityRef = useRef(createSaveActivity());
@@ -35,7 +35,7 @@ export function useDocumentSave(store: DocumentStore) {
   const [saveRecord, setSaveStatus] = useState<SaveStatus & { root?: string }>(NOTHING_SAVED);
   const saveStatus: SaveStatus = saveRecord.root === projectRoot ? saveRecord : NOTHING_SAVED;
 
-  const saveContents = useCallback(async (): Promise<boolean> => {
+  const saveContents = useCallback(async ({ format = true }: SaveOptions = {}): Promise<boolean> => {
     const { project: current, paper: openPaper, asset: openAsset, file: activeFile } = renderedRef.current;
     if (!current) return true;
     // The file the write under way is for: a failed save names the document
@@ -62,10 +62,26 @@ export function useDocumentSave(store: DocumentStore) {
           return false;
         }
         // Only what this save changed: the writer's layout of every other entry stays.
-        const content = /\.bib$/i.test(primaryPath) ? formatBibDocument(primarySource, primarySavedSource) : primarySource;
+        let content = /\.bib$/i.test(primaryPath) ? formatBibDocument(primarySource, primarySavedSource) : primarySource;
+        if (format && depsRef.current.formatOnSave && primaryPath.endsWith(".tex")) {
+          const ownsProject = captureProjectScope();
+          const intent = intentRef.current;
+          try {
+            const { formatLatexDocument } = await import("../build/texlab-language");
+            const formatted = await formatLatexDocument(primaryPath, primarySource);
+            // A slow formatter must not overwrite typing or whichever file is
+            // now in front. This save writes its snapshot; newer edits stay dirty.
+            if (ownsProject() && intentRef.current === intent && fileRef.current === primaryPath && textRef.current === primarySource && formatted !== primarySource) {
+              setFormattedText(formatted);
+              content = formatted;
+            }
+          } catch (reason) {
+            notifyWarning(t`Format`, t`Could not format ${primaryPath}; saving without formatting.`, { detail: toMessage(reason) });
+          }
+        }
         // Format before awaiting disk I/O: subsequent typing must remain a dirty
         // edit, not be replaced by the formatted snapshot when the write returns.
-        if (content !== primarySource) setText(content);
+        if (content !== primarySource) setFormattedText(content);
         writing = primaryPath;
         const writeResult = await invoke<EditorWriteResult>("write_project_file", {
           path: primaryPath, content, baseContent: vanished ? undefined : primarySavedSource, projectRoot: current.root,
@@ -124,11 +140,11 @@ export function useDocumentSave(store: DocumentStore) {
       return false;
     });
   }, [
-    depsRef, diskVersionRef, fileRef, paperBlogRef, paperMarkdownRef, renderedRef, savedPaperBlogRef, savedPaperMarkdownRef,
-    savedRef, setSavedText, setSavedPaperBlog, setSavedPaperMarkdown, setText, t, takeOutsideText, textRef, vanishedRef,
+    captureProjectScope, depsRef, diskVersionRef, fileRef, intentRef, paperBlogRef, paperMarkdownRef, renderedRef, savedPaperBlogRef, savedPaperMarkdownRef,
+    savedRef, setSavedText, setSavedPaperBlog, setSavedPaperMarkdown, setFormattedText, t, takeOutsideText, textRef, vanishedRef,
   ]);
   const save = useCallback(
-    () => trackSave(saveActivityRef.current, renderedRef.current.project?.root, setSaveStatus, saveContents),
+    (options?: SaveOptions) => trackSave(saveActivityRef.current, renderedRef.current.project?.root, setSaveStatus, saveContents, options),
     [renderedRef, saveContents],
   );
 

@@ -72,6 +72,7 @@ export function useSettingsSearchIndex(hasProject: boolean, knownAuthorName: str
     { tab: "editor", place: editor, id: "author-name", label: t`Your name`, terms: t`Comments`, description: t`Comments are signed ${knownAuthorName ?? ""}, from Git or Overleaf` },
     { tab: "editor", place: editor, id: "python-code-help", label: t`Python code help`, terms: `${t`Completion, hover, signatures, errors and go to definition in .py files`} ty Ruff language server` },
     { tab: "editor", place: editor, id: "spellcheck", label: t`Check spelling`, terms: `${t`Check spelling in prose`} Harper Hunspell` },
+    { tab: "editor", place: editor, id: "format-on-save", label: t`Format LaTeX on save`, terms: "latexindent auto-format indentation", description: t`Align and indent .tex files with latexindent when saving.` },
     { tab: "editor", place: editor, id: "spelling-languages", label: t`Other languages`, terms: `${t`Check spelling`} babel polyglossia Hunspell ${t`Downloaded dictionaries`}` },
     { tab: "editor", place: editor, id: "project-dictionary", label: t`Project dictionary`, terms: "Harper", description: t`Open a project to add terms` },
     { tab: "editor", place: editor, id: "grammar-dialect", label: t`English variant`, terms: `${t`Grammar`} ${t`American English`} ${t`British English`} Harper` },
