@@ -29,7 +29,7 @@ import type { TexSetup } from "./use-tex-setup";
 export const AppSettingsDialog = memo(function AppSettingsDialog({
   state: { open, late, entry, tab }, Dialog, showTab, close, project, setProject, synara, overleaf, texSetup,
   buildPipeline, author, appearance: { appearance, setAppearance, theme, themePreference, setThemePreference, windowBacking },
-  buildPreferences, setBuildPreferences, livePreview,
+  buildPreferences, setBuildPreferences, livePreview, formatOnSave, setFormatOnSave,
 }: {
   state: Pick<SettingsWindow, "open" | "late" | "entry" | "tab">;
   Dialog: ComponentType<SettingsDialogProps>;
@@ -49,6 +49,8 @@ export const AppSettingsDialog = memo(function AppSettingsDialog({
   appearance: ReturnType<typeof useAppearance>;
   buildPreferences: BuildPreferences;
   setBuildPreferences: (preferences: BuildPreferences) => void;
+  formatOnSave: boolean;
+  setFormatOnSave: (enabled: boolean) => void;
   livePreview: LivePreview;
 }) {
   const { t } = useLingui();
@@ -103,6 +105,8 @@ export const AppSettingsDialog = memo(function AppSettingsDialog({
         windowBacking={windowBacking}
         buildPreferences={buildPreferences}
         setBuildPreferences={setBuildPreferences}
+        formatOnSave={formatOnSave}
+        setFormatOnSave={setFormatOnSave}
         hasProject={Boolean(project)}
         project={project}
         livePreview={livePreview}

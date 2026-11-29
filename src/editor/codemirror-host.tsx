@@ -160,6 +160,8 @@ type CodeMirrorHostProps = {
    * takes it without an undo step. Asked when a new value is applied.
    */
   isOutsideValue?: (value: string) => boolean;
+  /** Formatting rewrites many small runs; mapping them separately keeps the caret with its text. */
+  isFormattedValue?: (value: string) => boolean;
   editable?: boolean;
   extensions: Extension[];
   /**
@@ -335,8 +337,9 @@ export function CodeMirrorHost(props: CodeMirrorHostProps) {
       const text = documentText(next);
       if (text !== current) {
         const outside = propsRef.current.isOutsideValue?.(next) ?? false;
+        const changes = propsRef.current.isFormattedValue?.(next) ? runsChange(current, text) : textChange(current, text);
         view.dispatch({
-          changes: textChange(current, text),
+          changes,
           annotations: outside ? [hostExternalChange.of(true), Transaction.addToHistory.of(false)] : [hostExternalChange.of(true)],
         });
       }

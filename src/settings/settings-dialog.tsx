@@ -85,6 +85,8 @@ export type SettingsDialogProps = DoctorSettingsProps & {
   windowBacking: WindowBacking;
   buildPreferences: BuildPreferences;
   setBuildPreferences: (preferences: BuildPreferences) => void;
+  formatOnSave: boolean;
+  setFormatOnSave: (enabled: boolean) => void;
   hasProject: boolean;
   project: ProjectSnapshot | null;
   onUpdateManifest: (patch: {
@@ -438,6 +440,13 @@ function EditorSettingsPane({ projectWordDraft, setProjectWordDraft, ...props }:
           description={t`Completion, hover, signatures, errors and go to definition in .py files`}
           checked={props.appearance.pythonCodeHelp}
           onChange={(pythonCodeHelp) => props.setAppearance({ ...props.appearance, pythonCodeHelp })}
+        />
+        <SwitchField
+          data-setting="format-on-save"
+          label={t`Format LaTeX on save`}
+          description={t`Align and indent .tex files with latexindent when saving.`}
+          checked={props.formatOnSave}
+          onChange={props.setFormatOnSave}
         />
         <SpellingLanguagesRow />
         <SettingsRow

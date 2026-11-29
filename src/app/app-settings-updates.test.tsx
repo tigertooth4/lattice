@@ -4,6 +4,7 @@ import { settingsDialog } from "./app-test-settings";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { FORMAT_ON_SAVE_KEY } from "../settings/use-format-on-save";
 
 const { renderApp } = appHarness({ settingsDialog });
 
@@ -26,6 +27,15 @@ async function openAppUpdates(userAgent: string) {
   await findSettingsDialog();
   fireEvent.click(screen.getByRole("button", { name: "Editor & builds" }));
 }
+
+it("persists the LaTeX format-on-save switch", async () => {
+  await openAppUpdates(MACOS);
+  const toggle = screen.getByRole("switch", { name: "Format LaTeX on save" });
+  expect(toggle).toHaveAttribute("aria-checked", "false");
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-checked", "true");
+  expect(localStorage.getItem(FORMAT_ON_SAVE_KEY)).toBe("true");
+});
 
 // Linux releases carry no updater archive and latest.json has no Linux entry
 // (docs/release-process.md): a check there could only fail.

@@ -46,7 +46,7 @@ export function useOpenDocuments(deps: OpenDocumentsDeps) {
   const store = useDocumentStore(deps);
   const {
     depsRef, documentsStore, projectRoot, captureProjectScope, renderedRef,
-    file, fileRef, text, textRef, setText, savedText, savedRef, asset, assetRef, setAsset,
+    file, fileRef, text, textRef, setText, setFormattedText, isFormattedText, savedText, savedRef, asset, assetRef, setAsset,
     paper, paperView, paperPath, paperDirty, paperBlog, paperMarkdown, setPaperText,
     tabs, setTabs, tabsRef, closedRef, activeTab, assetPaths, revealRequest,
     mode, setMode, htmlModesRef, documentModeRef, bibModeRef, viewModeFor,
@@ -257,11 +257,11 @@ export function useOpenDocuments(deps: OpenDocumentsDeps) {
     const text = textRef.current;
     const replace = (next: string) => {
       if (!flush() || !ownsProject() || fileRef.current !== path || textRef.current !== text) return false;
-      setText(next);
+      setFormattedText(next);
       return true;
     };
     return { path, text, replace };
-  }, [captureProjectScope, fileRef, flush, setText, textRef]);
+  }, [captureProjectScope, fileRef, flush, setFormattedText, textRef]);
 
   /** True while nothing newer was opened or chosen in this project. */
   const scope = useCallback(() => {
@@ -303,6 +303,7 @@ export function useOpenDocuments(deps: OpenDocumentsDeps) {
         base === undefined ? setText(value) : typeFileText(value, base, typed)
       ),
       isOutsideText,
+      isFormattedText,
       onLeave: onEditorLeave,
       onLeaveForPdf,
       onCompletionActiveChange,
