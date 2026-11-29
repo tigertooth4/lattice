@@ -6,6 +6,17 @@ import { ModelEndpointSettings } from "./model-endpoint-settings";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const SAVED = {
+  endpoints: [{
+    id: "default",
+    name: "Model endpoint",
+    endpoint: {
+      protocol: "anthropic-messages",
+      baseUrl: "https://api.example.com",
+      models: [{ id: "claude-x", contextWindow: 200000, maxTokens: 8192, images: true }],
+    },
+    keySaved: true,
+  }],
+  selectedId: "default",
   endpoint: {
     protocol: "anthropic-messages",
     baseUrl: "https://api.example.com",
@@ -13,7 +24,16 @@ const SAVED = {
   },
   keySaved: true,
 };
-const EMPTY = { endpoint: null, keySaved: false };
+const EMPTY = { endpoints: [], selectedId: null, endpoint: null, keySaved: false };
+
+function statusOf(id: string | null, name: string, endpoint: typeof SAVED.endpoint, keySaved = false) {
+  return {
+    endpoints: id ? [{ id, name, endpoint, keySaved }] : [],
+    selectedId: id,
+    endpoint,
+    keySaved,
+  };
+}
 
 function respond(answers: Record<string, unknown>) {
   vi.mocked(invoke).mockImplementation(async (command: string) => {
@@ -47,7 +67,7 @@ describe("ModelEndpointSettings", () => {
   it("saves a new endpoint with its key and restarts an idle agent, whichever window runs it", async () => {
     respond({
       get_model_endpoint: EMPTY,
-      save_model_endpoint: { ...SAVED, endpoint: { ...SAVED.endpoint, protocol: "openai-completions", baseUrl: "https://api.example.com/v1", models: [{ id: "gpt-x", contextWindow: 128000, maxTokens: 16384, images: false }] } },
+      save_model_endpoint: statusOf("default", "Model endpoint", { ...SAVED.endpoint, protocol: "openai-completions", baseUrl: "https://api.example.com/v1", models: [{ id: "gpt-x", contextWindow: 128000, maxTokens: 16384, images: false }] }, true),
       restart_impact: { agentTurns: 0 },
       synara_restart: undefined,
     });
@@ -70,6 +90,31 @@ describe("ModelEndpointSettings", () => {
     expect(calls("synara_restart")).toHaveLength(1);
     // The typed key is gone from the page once saved.
     expect(screen.getByLabelText<HTMLInputElement>("API key").value).toBe("");
+  });
+
+  it("creates an unnamed custom endpoint instead of reusing the selected one", async () => {
+    const custom = {
+      ...SAVED.endpoint,
+      protocol: "openai-completions" as const,
+      baseUrl: "https://custom.example/v1",
+      models: [{ id: "custom-model", contextWindow: 128000, maxTokens: 16384, images: false }],
+    };
+    respond({
+      get_model_endpoint: SAVED,
+      save_model_endpoint: statusOf("endpoint-new", "Model endpoint", custom),
+      restart_impact: { agentTurns: 0 },
+      synara_restart: undefined,
+    });
+    render(<ModelEndpointSettings openTab={vi.fn()} />);
+    await screen.findByDisplayValue("claude-x");
+    fireEvent.click(screen.getByRole("button", { name: "New endpoint" }));
+    fireEvent.change(screen.getByLabelText("Address"), { target: { value: custom.baseUrl } });
+    fireEvent.change(screen.getByLabelText("Model name"), { target: { value: "custom-model" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(calls("save_model_endpoint")).toHaveLength(1));
+    expect(calls("save_model_endpoint")[0][1]).not.toHaveProperty("id");
+    expect(calls("save_model_endpoint")[0][1]).not.toHaveProperty("name");
   });
 
   it("offers the restart instead of stopping a running turn", async () => {
@@ -125,6 +170,61 @@ describe("ModelEndpointSettings", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Address").value).toBe("");
     // The agent may run in another window, so removing restarts it too.
     expect(calls("synara_restart")).toHaveLength(1);
+  });
+
+  it("switches between configured endpoints without mixing their keys", async () => {
+    const deepseek = {
+      id: "deepseek",
+      name: "DeepSeek",
+      endpoint: {
+        protocol: "openai-completions",
+        baseUrl: "https://api.deepseek.com",
+        models: [{ id: "deepseek-flash", contextWindow: 1000000, maxTokens: 384000, images: true }],
+      },
+      keySaved: false,
+    };
+    respond({ get_model_endpoint: { endpoints: [...SAVED.endpoints, deepseek], selectedId: "default", endpoint: SAVED.endpoint, keySaved: true } });
+    render(<ModelEndpointSettings openTab={vi.fn()} />);
+    await screen.findByDisplayValue("claude-x");
+    fireEvent.click(screen.getByRole("button", { name: "Edit DeepSeek" }));
+
+    expect(screen.getByLabelText<HTMLInputElement>("Address").value).toBe("https://api.deepseek.com");
+    expect(screen.getByLabelText<HTMLInputElement>("Endpoint name").value).toBe("DeepSeek");
+    expect(screen.getByLabelText<HTMLInputElement>("API key").value).toBe("");
+    expect(screen.queryByText("Saved in the keychain. Enter a new one to replace it.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Model endpoint" }));
+    expect(screen.getByDisplayValue("claude-x")).toBeTruthy();
+  });
+
+  it("saves a domestic preset as its own named endpoint instance", async () => {
+    const saved = {
+      endpoints: [{
+        id: "deepseek",
+        name: "DeepSeek",
+        endpoint: {
+          protocol: "openai-completions",
+          baseUrl: "https://api.deepseek.com",
+          models: [{ id: "deepseek-flash", contextWindow: 1000000, maxTokens: 384000, images: true }],
+        },
+        keySaved: true,
+      }],
+      selectedId: "deepseek",
+      endpoint: {
+        protocol: "openai-completions",
+        baseUrl: "https://api.deepseek.com",
+        models: [{ id: "deepseek-flash", contextWindow: 1000000, maxTokens: 384000, images: true }],
+      },
+      keySaved: true,
+    };
+    respond({ get_model_endpoint: EMPTY, save_model_endpoint: saved, restart_impact: { agentTurns: 0 }, synara_restart: undefined });
+    render(<ModelEndpointSettings openTab={vi.fn()} />);
+    await screen.findByLabelText("Address");
+    fireEvent.click(screen.getByRole("button", { name: "DeepSeek" }));
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-deepseek" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(calls("save_model_endpoint")).toHaveLength(1));
+    expect(calls("save_model_endpoint")[0][1]).toMatchObject({ id: "deepseek", name: "DeepSeek", key: { action: "replace", value: "sk-deepseek" } });
   });
 
   it("fills the form from a domestic provider preset, keeping the typed key", async () => {
