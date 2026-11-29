@@ -4668,6 +4668,10 @@ msgstr "Conference font verification is missing."
 msgid "Conference fonts"
 msgstr "Conference fonts"
 
+#: src/settings/model-endpoint-settings.tsx
+msgid "Configured endpoints"
+msgstr "Configured endpoints"
+
 #: src/project/submission-items.tsx
 msgid "Confirm “{title}”"
 msgstr "Confirm “{title}”"
@@ -6278,6 +6282,10 @@ msgstr "e.g. NeurIPS 2027"
 msgid "Each checklist item needs its own id."
 msgstr "Each checklist item needs its own id."
 
+#: src/settings/model-endpoint-settings.tsx
+msgid "Each endpoint keeps its own key and models. Select one to edit it, or add another provider."
+msgstr "Each endpoint keeps its own key and models. Select one to edit it, or add another provider."
+
 #: src/pdf/review-pdf-sheet.tsx
 msgid "Each note is a comment on the passage it is about; reply in your PDF reader and send the file back."
 msgstr "Each note is a comment on the passage it is about; reply in your PDF reader and send the file back."
@@ -6298,6 +6306,11 @@ msgstr "Edit"
 msgctxt "macOS menu bar"
 msgid "Edit"
 msgstr "Edit"
+
+#. placeholder {0}: item.name
+#: src/settings/model-endpoint-settings.tsx
+msgid "Edit {0}"
+msgstr "Edit {0}"
 
 #: src/history/history-drawer.tsx
 msgid "Edit {editedName}"
@@ -6509,6 +6522,10 @@ msgstr "End of document"
 #: src/settings/model-endpoint-settings.tsx
 msgid "Endpoint"
 msgstr "Endpoint"
+
+#: src/settings/model-endpoint-settings.tsx
+msgid "Endpoint name"
+msgstr "Endpoint name"
 
 #: src/settings/model-endpoint-settings.tsx
 msgid "Endpoint removed."
@@ -10467,6 +10484,10 @@ msgstr "New board"
 msgid "New changes on Overleaf"
 msgstr "New changes on Overleaf"
 
+#: src/settings/model-endpoint-settings.tsx
+msgid "New endpoint"
+msgstr "New endpoint"
+
 #: src/papers/bib-entry-detail.tsx
 msgid "New field name"
 msgstr "New field name"
@@ -13208,6 +13229,10 @@ msgstr "Proves / turnstile"
 msgid "Provider"
 msgstr "Provider"
 
+#: src/settings/model-endpoint-settings.tsx
+msgid "Provider name"
+msgstr "Provider name"
+
 #: src/onboarding/get-started-panel.tsx
 msgid "Provider settings"
 msgstr "Provider settings"
@@ -15558,6 +15583,10 @@ msgstr "Showing {MATCH_LIMIT} of {0} rules; type more to narrow the list"
 msgid "Shown"
 msgstr "Shown"
 
+#: src/settings/model-endpoint-settings.tsx
+msgid "Shown as the provider name in the Agent panel."
+msgstr "Shown as the provider name in the Agent panel."
+
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Side-by-side column block"
 msgstr "Side-by-side column block"
@@ -16163,6 +16192,10 @@ msgstr "SVG insertion needs rsvg-convert or ImageMagick. The figure can still be
 #: src/app/leave-project.ts
 msgid "Switch away from “{name}”?"
 msgstr "Switch away from “{name}”?"
+
+#: src/settings/model-endpoint-settings.tsx
+msgid "Switch endpoint"
+msgstr "Switch endpoint"
 
 #: src/app/app-titlebar.tsx
 #: src/app/leave-project.ts

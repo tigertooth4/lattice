@@ -105,19 +105,27 @@ pub async fn get_model_endpoint(app: AppHandle) -> Result<EndpointStatus, String
 
 #[tauri::command]
 pub async fn save_model_endpoint(
-    app: AppHandle, endpoint: Endpoint, key: KeyUpdate,
+    app: AppHandle, endpoint: Endpoint, key: KeyUpdate, id: Option<String>, name: Option<String>,
 ) -> Result<EndpointStatus, String> {
-    model_endpoint::save_model_endpoint(agent_home(&app)?, endpoint, key).await
+    let home = agent_home(&app)?;
+    model_endpoint::save_model_endpoint_profile(home, id, name, endpoint, key).await
 }
 
 #[tauri::command]
-pub async fn remove_model_endpoint(app: AppHandle) -> Result<EndpointStatus, String> {
-    model_endpoint::remove_model_endpoint(agent_home(&app)?).await
+pub async fn remove_model_endpoint(
+    app: AppHandle, id: Option<String>,
+) -> Result<EndpointStatus, String> {
+    let home = agent_home(&app)?;
+    match id {
+        Some(id) => model_endpoint::remove_model_endpoint_profile(home, id).await,
+        None => model_endpoint::remove_model_endpoint(home).await,
+    }
 }
 
 #[tauri::command]
 pub async fn test_model_endpoint(
-    endpoint: Endpoint, key: Option<String>,
+    app: AppHandle, endpoint: Endpoint, key: Option<String>, endpoint_id: Option<String>,
 ) -> Result<ProbeReport, String> {
-    model_endpoint::test_model_endpoint(endpoint, key).await
+    let home = agent_home(&app)?;
+    model_endpoint::test_model_endpoint_profile(endpoint, key, endpoint_id, home).await
 }

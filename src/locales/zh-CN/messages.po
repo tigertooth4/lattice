@@ -4668,6 +4668,10 @@ msgstr "缺少会议字体检查"
 msgid "Conference fonts"
 msgstr "会议字体"
 
+#: src/settings/model-endpoint-settings.tsx
+msgid "Configured endpoints"
+msgstr "已配置的接口"
+
 #: src/project/submission-items.tsx
 msgid "Confirm “{title}”"
 msgstr "确认“{title}”"
@@ -6278,6 +6282,10 @@ msgstr "例如 NeurIPS 2027"
 msgid "Each checklist item needs its own id."
 msgstr "每个清单项都需要唯一的 ID"
 
+#: src/settings/model-endpoint-settings.tsx
+msgid "Each endpoint keeps its own key and models. Select one to edit it, or add another provider."
+msgstr "每个接口分别保存密钥和模型。选择一个接口进行编辑，或添加其他提供商。"
+
 #: src/pdf/review-pdf-sheet.tsx
 msgid "Each note is a comment on the passage it is about; reply in your PDF reader and send the file back."
 msgstr "每条批注都是对应段落上的评论；请在 PDF 阅读器中回复，再把文件发回。"
@@ -6298,6 +6306,11 @@ msgstr "编辑"
 msgctxt "macOS menu bar"
 msgid "Edit"
 msgstr "编辑"
+
+#. placeholder {0}: item.name
+#: src/settings/model-endpoint-settings.tsx
+msgid "Edit {0}"
+msgstr "编辑 {0}"
 
 #: src/history/history-drawer.tsx
 msgid "Edit {editedName}"
@@ -6509,6 +6522,10 @@ msgstr "文档结束"
 #: src/settings/model-endpoint-settings.tsx
 msgid "Endpoint"
 msgstr "接口"
+
+#: src/settings/model-endpoint-settings.tsx
+msgid "Endpoint name"
+msgstr "接口名称"
 
 #: src/settings/model-endpoint-settings.tsx
 msgid "Endpoint removed."
@@ -10467,6 +10484,10 @@ msgstr "新建白板"
 msgid "New changes on Overleaf"
 msgstr "Overleaf 有新内容"
 
+#: src/settings/model-endpoint-settings.tsx
+msgid "New endpoint"
+msgstr "新建接口"
+
 #: src/papers/bib-entry-detail.tsx
 msgid "New field name"
 msgstr "新字段名"
@@ -13208,6 +13229,10 @@ msgstr "推出 / 断言符"
 msgid "Provider"
 msgstr "提供商"
 
+#: src/settings/model-endpoint-settings.tsx
+msgid "Provider name"
+msgstr "提供商名称"
+
 #: src/onboarding/get-started-panel.tsx
 msgid "Provider settings"
 msgstr "模型设置"
@@ -15558,6 +15583,10 @@ msgstr "显示 {0} 条中的 {MATCH_LIMIT} 条；输入更多关键词以缩小�
 msgid "Shown"
 msgstr "已显示"
 
+#: src/settings/model-endpoint-settings.tsx
+msgid "Shown as the provider name in the Agent panel."
+msgstr "在助手面板中显示为提供商名称。"
+
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Side-by-side column block"
 msgstr "并排分栏块"
@@ -16163,6 +16192,10 @@ msgstr "插入 SVG 需要 rsvg-convert 或 ImageMagick；在 Lattice 中仍可�
 #: src/app/leave-project.ts
 msgid "Switch away from “{name}”?"
 msgstr "离开“{name}”？"
+
+#: src/settings/model-endpoint-settings.tsx
+msgid "Switch endpoint"
+msgstr "切换接口"
 
 #: src/app/app-titlebar.tsx
 #: src/app/leave-project.ts

@@ -1,29 +1,7 @@
-//! Settings › Agent › Model endpoint: the writer's own OpenAI-, Anthropic-
-//! or Gemini-compatible API, given as an address, a key and model names
-//! (issue #825). Synara runs it through Pi, the coding agent it hosts in
-//! process, so no provider CLI is installed; Pi itself is an on-demand
-//! download from Settings › Providers.
-//!
-//! Lattice owns Pi's configuration for it, `<agent home>/pi-agent/`, and
-//! starts the sidecar with `PI_CODING_AGENT_DIR` there once an endpoint is
-//! saved (`configure_sidecar`). The writer's own `~/.pi/agent` is never read
-//! or written. Its `models.json` holds one provider, `lattice`, and is the
-//! only record of the endpoint: the pane reads it back, and fields Lattice
-//! does not set (a hand-added `compat` or `headers`) survive a save.
-//!
-//! The key stays in the system keychain (`keychain`). `models.json` names a
-//! command instead, this executable's `agent-endpoint-key` mode, which Pi runs
-//! for each request (`run_cli`). So the key never reaches a log, a file or the
-//! web UI after it is saved; an agent shell can still run the helper, as it can
-//! read any provider CLI's own credentials.
-//!
-//! On Linux the agent runs in bubblewrap without the session bus, so the
-//! helper cannot reach the Secret Service from there. Lattice reads the key
-//! outside, when it starts the sidecar, and hands it over in [`KEY_VARIABLE`],
-//! which the helper prints instead (`configure_sidecar`). It stays in the
-//! environment, never a file: whatever the agent writes outlives the agent.
-//! Plugins never see it: Lattice's own environment never holds it, and a
-//! plugin's is cleared (`plugins::sandbox`).
+//! Settings › Agent › Model endpoint: OpenAI-, Anthropic- or Gemini-compatible
+//! APIs driven by Synara's Pi provider. Each endpoint has its own Pi agent
+//! directory and Keychain item; Lattice mirrors them into Synara provider
+//! instances before the sidecar starts.
 
 mod keychain;
 mod probe;
@@ -34,22 +12,21 @@ use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Under the agent home (`<app data>/synara`).
-const AGENT_DIR: &str = "pi-agent";
+const REGISTRY_FILE: &str = "model-endpoints.json";
+const SETTINGS_FILE: &str = "userdata/settings.json";
+const LEGACY_AGENT_DIR: &str = "pi-agent";
 const MODELS_FILE: &str = "models.json";
-/// Pi's provider id: the model picker lists `lattice/<model id>`.
+const ENDPOINTS_DIR: &str = "pi-agent/endpoints";
 const PROVIDER: &str = "lattice";
-/// `<executable> agent-endpoint-key` prints the saved key (`run_cli`).
+const INSTANCE_PREFIX: &str = "lattice_";
 const KEY_HELPER: &str = "agent-endpoint-key";
-/// The key as Lattice read it for the sidecar it started, on Linux alone.
 pub(crate) const KEY_VARIABLE: &str = "LATTICE_MODEL_ENDPOINT_KEY";
-/// What Pi sends to an endpoint that needs no key, a local server: Pi lists
-/// a model only once it has some key for it.
+const KEY_VARIABLE_PREFIX: &str = "LATTICE_MODEL_ENDPOINT_KEY_";
 const NO_KEY: &str = "no-key";
 const MAX_MODELS: usize = 16;
 const MAX_MODEL_ID: usize = 200;
+const MAX_ENDPOINTS: usize = 16;
 
-/// Pi's own API names, which `models.json` and the pane share.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Protocol {
     #[serde(rename = "openai-completions")]
@@ -79,12 +56,45 @@ pub struct Endpoint {
     models: Vec<EndpointModel>,
 }
 
-/// What the pane shows: never the key, only whether one is saved.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EndpointRecord {
+    id: String,
+    name: String,
+    endpoint: Endpoint,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Registry {
+    #[serde(default = "registry_version")]
+    version: u32,
+    #[serde(default)]
+    endpoints: Vec<EndpointRecord>,
+}
+
+fn registry_version() -> u32 {
+    1
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedEndpoint {
+    pub id: String,
+    pub name: String,
+    pub endpoint: Endpoint,
+    pub key_saved: bool,
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EndpointStatus {
-    endpoint: Option<Endpoint>,
-    key_saved: bool,
+    pub endpoints: Vec<SavedEndpoint>,
+    /// The selected endpoint, for settings panes that edit more than one.
+    pub selected_id: Option<String>,
+    /// The first endpoint, or the one just saved, for the GPUI single-endpoint pane.
+    pub endpoint: Option<Endpoint>,
+    pub key_saved: bool,
 }
 
 #[derive(Deserialize)]
@@ -96,7 +106,6 @@ pub enum KeyUpdate {
 }
 
 impl Endpoint {
-    /// Trims what the writer typed and refuses what Pi could not use.
     fn normalized(mut self) -> Result<Self, String> {
         self.base_url = normalized_base_url(self.protocol, &self.base_url)?;
         if self.models.is_empty() || self.models.len() > MAX_MODELS {
@@ -125,9 +134,6 @@ impl Endpoint {
     }
 }
 
-/// The address Pi's SDKs append their own paths to. A pasted request URL
-/// (`…/chat/completions`) loses that path, and an Anthropic address its
-/// `/v1`, which the Anthropic SDK adds itself.
 fn normalized_base_url(protocol: Protocol, input: &str) -> Result<String, String> {
     let invalid = || "Enter the endpoint’s address, starting with https:// or http://.".to_string();
     let url = reqwest::Url::parse(input.trim()).map_err(|_| invalid())?;
@@ -161,62 +167,108 @@ fn normalized_base_url(protocol: Protocol, input: &str) -> Result<String, String
     Ok(base)
 }
 
-/// The command Pi runs for the key: this executable, quoted for `/bin/sh`.
-fn key_command(executable: &Path) -> String {
+fn key_command(executable: &Path, id: &str) -> String {
     let path = executable.to_string_lossy().replace('\'', r"'\''");
-    format!("!'{path}' {KEY_HELPER}")
+    format!("!'{path}' {KEY_HELPER} {id}")
 }
 
-fn agent_dir(home_dir: &Path) -> PathBuf {
-    home_dir.join(AGENT_DIR)
+fn key_variable(id: &str) -> String {
+    let mut suffix = String::with_capacity(id.len() * 2);
+    for ch in id.chars() {
+        match ch {
+            '-' => suffix.push_str("_H"),
+            '_' => suffix.push_str("_U"),
+            ch => suffix.push(ch),
+        }
+    }
+    format!("{KEY_VARIABLE_PREFIX}{suffix}")
 }
 
-fn read_models(home_dir: &Path) -> Result<Option<Value>, String> {
-    match std::fs::read(agent_dir(home_dir).join(MODELS_FILE)) {
+fn registry_path(home_dir: &Path) -> PathBuf {
+    home_dir.join(REGISTRY_FILE)
+}
+
+fn endpoint_dir(home_dir: &Path, id: &str) -> PathBuf {
+    home_dir.join(ENDPOINTS_DIR).join(id)
+}
+
+fn read_json(path: &Path) -> Result<Option<Value>, String> {
+    match std::fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes)
             .map(Some)
-            .map_err(|_| "The endpoint settings file is not valid JSON.".to_string()),
+            .map_err(|_| format!("Could not read {}: invalid JSON.", path.display())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("Could not read the endpoint settings: {error}")),
+        Err(error) => Err(format!("Could not read {}: {error}", path.display())),
     }
 }
 
-fn write_models(home_dir: &Path, document: &Value) -> Result<(), String> {
-    let dir = agent_dir(home_dir);
-    std::fs::create_dir_all(&dir)
-        .map_err(|error| format!("Could not create the endpoint settings folder: {error}"))?;
+fn write_json(home_dir: &Path, relative: &str, document: &Value) -> Result<(), String> {
     let bytes = serde_json::to_vec_pretty(document).map_err(|error| error.to_string())?;
-    crate::project_fs::ProjectDir::open(&dir)?.atomic_write(MODELS_FILE, &bytes)
+    crate::project_fs::ProjectDir::open(home_dir)?.atomic_write(relative, &bytes)
 }
 
-fn provider(document: &Value) -> Option<&Map<String, Value>> {
-    document.get("providers")?.get(PROVIDER)?.as_object()
+fn normalized_id(input: &str) -> Result<String, String> {
+    let id = input.trim();
+    let valid = id.len() <= 64
+        && id.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+        && id.bytes().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'_' | b'-'));
+    if valid {
+        Ok(id.to_string())
+    } else {
+        Err("That endpoint ID is not valid.".into())
+    }
 }
 
-/// The saved endpoint, read back from `models.json`.
-fn status_of(document: Option<&Value>) -> EndpointStatus {
-    let Some(entry) = document.and_then(provider) else {
-        return EndpointStatus { endpoint: None, key_saved: false };
+fn normalized_name(input: &str) -> Result<String, String> {
+    let name = input.trim();
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err("Give the endpoint a name of at most 80 characters.".into());
+    }
+    Ok(name.to_string())
+}
+
+fn identity_for_url(base_url: &str) -> (&'static str, &'static str) {
+    let host =
+        reqwest::Url::parse(base_url).ok().and_then(|url| url.host_str().map(str::to_string));
+    let is = |domain: &str| {
+        host.as_deref().is_some_and(|host| host == domain || host.ends_with(&format!(".{domain}")))
     };
-    let text =
-        |value: &Value, key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
-    let number = |value: &Value, key: &str, default: u32| {
-        value
+    match () {
+        _ if is("deepseek.com") => ("deepseek", "DeepSeek"),
+        _ if is("moonshot.cn") => ("kimi", "Kimi"),
+        _ if is("aliyuncs.com") => ("qwen", "Qwen"),
+        _ if is("bigmodel.cn") => ("zhipu", "智谱 GLM"),
+        _ => ("default", "Model endpoint"),
+    }
+}
+
+fn provider_kind(id: &str, base_url: &str) -> &'static str {
+    let (kind, _) = identity_for_url(base_url);
+    if matches!(kind, "deepseek" | "kimi" | "qwen" | "zhipu") && kind == id {
+        kind
+    } else {
+        "custom"
+    }
+}
+
+fn endpoint_from_entry(entry: &Map<String, Value>) -> Option<Endpoint> {
+    let text = |key: &str| entry.get(key).and_then(Value::as_str).map(str::to_string);
+    let number = |key: &str, default: u32| {
+        entry
             .get(key)
             .and_then(Value::as_u64)
             .and_then(|n| u32::try_from(n).ok())
             .unwrap_or(default)
     };
-    let entry = Value::Object(entry.clone());
     let protocol = entry.get("api").cloned().and_then(|api| serde_json::from_value(api).ok());
     let models = entry.get("models").and_then(Value::as_array).map(|models| {
         models
             .iter()
             .filter_map(|model| {
                 Some(EndpointModel {
-                    id: text(model, "id")?,
-                    context_window: number(model, "contextWindow", 128_000),
-                    max_tokens: number(model, "maxTokens", 16_384),
+                    id: model.get("id")?.as_str()?.to_string(),
+                    context_window: number("contextWindow", 128_000),
+                    max_tokens: number("maxTokens", 16_384),
                     images: model
                         .get("input")
                         .and_then(Value::as_array)
@@ -225,30 +277,96 @@ fn status_of(document: Option<&Value>) -> EndpointStatus {
             })
             .collect::<Vec<_>>()
     });
-    let endpoint = match (protocol, text(&entry, "baseUrl"), models) {
+    match (protocol, text("baseUrl"), models) {
         (Some(protocol), Some(base_url), Some(models)) => {
             Some(Endpoint { protocol, base_url, models })
         }
         _ => None,
-    };
-    let key_saved = text(&entry, "apiKey").is_some_and(|key| key.starts_with('!'));
-    EndpointStatus { endpoint, key_saved }
+    }
 }
 
-/// `document` with the provider set to `endpoint`, keeping the fields Lattice
-/// does not own, on the provider and on each model it still lists.
-fn with_endpoint(document: Option<Value>, endpoint: &Endpoint, api_key: &str) -> Value {
+fn legacy_record(home_dir: &Path) -> Result<Option<EndpointRecord>, String> {
+    let Some(document) = read_json(&home_dir.join(LEGACY_AGENT_DIR).join(MODELS_FILE))? else {
+        return Ok(None);
+    };
+    let Some(entry) = document
+        .get("providers")
+        .and_then(|providers| providers.get(PROVIDER))
+        .and_then(Value::as_object)
+    else {
+        return Ok(None);
+    };
+    let Some(endpoint) = endpoint_from_entry(entry) else { return Ok(None) };
+    let (id, name) = identity_for_url(&endpoint.base_url);
+    Ok(Some(EndpointRecord { id: id.into(), name: name.into(), endpoint }))
+}
+
+fn load_registry(home_dir: &Path) -> Result<Registry, String> {
+    if let Some(document) = read_json(&registry_path(home_dir))? {
+        return serde_json::from_value(document)
+            .map_err(|_| "The endpoint settings file is not valid.".to_string());
+    }
+    let Some(record) = legacy_record(home_dir)? else {
+        return Ok(Registry::default());
+    };
+    let legacy_key = keychain::read_legacy()?;
+    if let Some(key) = legacy_key {
+        if keychain::read(&record.id)?.is_none() {
+            keychain::save(&record.id, &key)?;
+        }
+    }
+    let registry = Registry { version: 1, endpoints: vec![record] };
+    write_json(
+        home_dir,
+        REGISTRY_FILE,
+        &serde_json::to_value(&registry).map_err(|e| e.to_string())?,
+    )?;
+    Ok(registry)
+}
+
+fn write_registry(home_dir: &Path, registry: &Registry) -> Result<(), String> {
+    write_json(home_dir, REGISTRY_FILE, &serde_json::to_value(registry).map_err(|e| e.to_string())?)
+}
+
+fn key_saved(id: &str) -> bool {
+    keychain::read(id).is_ok_and(|key| key.is_some())
+}
+
+fn status_of(registry: &Registry, selected: Option<&str>) -> EndpointStatus {
+    let endpoints = registry
+        .endpoints
+        .iter()
+        .map(|record| SavedEndpoint {
+            id: record.id.clone(),
+            name: record.name.clone(),
+            endpoint: record.endpoint.clone(),
+            key_saved: key_saved(&record.id),
+        })
+        .collect::<Vec<_>>();
+    let selected = endpoints
+        .iter()
+        .find(|record| Some(record.id.as_str()) == selected)
+        .or_else(|| endpoints.first());
+    let selected_id = selected.map(|record| record.id.clone());
+    let endpoint = selected.map(|record| record.endpoint.clone());
+    let key_saved = selected.is_some_and(|record| record.key_saved);
+    EndpointStatus { endpoints, selected_id, endpoint, key_saved }
+}
+
+fn with_endpoint(document: Option<Value>, record: &EndpointRecord, api_key: &str) -> Value {
     let mut document = document.filter(Value::is_object).unwrap_or_else(|| json!({}));
     let root = document.as_object_mut().expect("an object");
     if !root.get("providers").is_some_and(Value::is_object) {
         root.insert("providers".into(), json!({}));
     }
     let providers = root.get_mut("providers").and_then(Value::as_object_mut).expect("an object");
+    let provider_id = format!("{INSTANCE_PREFIX}{}", record.id);
     let mut entry =
-        providers.remove(PROVIDER).filter(Value::is_object).unwrap_or_else(|| json!({}));
+        providers.remove(&provider_id).filter(Value::is_object).unwrap_or_else(|| json!({}));
     let previous_models =
         entry.get("models").and_then(Value::as_array).cloned().unwrap_or_default();
-    let models = endpoint
+    let models = record
+        .endpoint
         .models
         .iter()
         .map(|model| {
@@ -267,117 +385,210 @@ fn with_endpoint(document: Option<Value>, endpoint: &Endpoint, api_key: &str) ->
             value
         })
         .collect::<Vec<_>>();
-    let name = reqwest::Url::parse(&endpoint.base_url)
-        .ok()
-        .and_then(|url| url.host_str().map(str::to_string))
-        .unwrap_or_else(|| PROVIDER.to_string());
     let fields = entry.as_object_mut().expect("an object");
-    fields.insert("name".into(), json!(name));
-    fields.insert("baseUrl".into(), json!(endpoint.base_url));
-    fields.insert("api".into(), json!(endpoint.protocol));
+    fields.insert("name".into(), json!(record.name));
+    fields.insert("baseUrl".into(), json!(record.endpoint.base_url));
+    fields.insert("api".into(), json!(record.endpoint.protocol));
     fields.insert("apiKey".into(), json!(api_key));
     fields.insert("models".into(), Value::Array(models));
-    providers.insert(PROVIDER.into(), entry);
+    providers.insert(provider_id, entry);
     document
 }
 
-/// Point a sidecar about to start at Lattice's Pi configuration, when an
-/// endpoint is saved. The key command names this executable's path, which
-/// moves with the app (a reinstall elsewhere, a development build), so it is
-/// written again here when it differs. A broken file starts the sidecar
-/// without the endpoint rather than not at all.
-pub(crate) fn configure_sidecar(command: &mut Command, home_dir: &Path, executable: &Path) {
-    // Only Lattice names the key for the helper, never an inherited value.
-    #[cfg(target_os = "linux")]
-    command.env_remove(KEY_VARIABLE);
-    let Ok(Some(document)) = read_models(home_dir) else { return };
-    let Some(entry) = provider(&document) else { return };
-    let saved_key = entry.get("apiKey").and_then(Value::as_str).unwrap_or_default();
-    let key = key_command(executable);
-    if saved_key.starts_with('!') && saved_key != key {
-        let mut document = document.clone();
-        document["providers"][PROVIDER]["apiKey"] = json!(key);
-        if let Err(error) = write_models(home_dir, &document) {
-            log::warn!(target: "lattice::model_endpoint", "could not update the key command: {error}");
+fn sync_pi_configs(home_dir: &Path, executable: &Path, registry: &Registry) -> Result<(), String> {
+    let legacy_path = home_dir.join(LEGACY_AGENT_DIR).join(MODELS_FILE);
+    if let Some(mut document) = read_json(&legacy_path)? {
+        if let Some(providers) = document.get_mut("providers").and_then(Value::as_object_mut) {
+            if providers.remove(PROVIDER).is_some() {
+                let bytes =
+                    serde_json::to_vec_pretty(&document).map_err(|error| error.to_string())?;
+                crate::project_fs::ProjectDir::open(home_dir)?
+                    .atomic_write(&format!("{LEGACY_AGENT_DIR}/{MODELS_FILE}"), &bytes)?;
+            }
         }
     }
-    command.env("PI_CODING_AGENT_DIR", agent_dir(home_dir));
-    // A keychain that cannot be read leaves the helper to fail as it would.
+    for record in &registry.endpoints {
+        let dir = endpoint_dir(home_dir, &record.id);
+        std::fs::create_dir_all(&dir)
+            .map_err(|error| format!("Could not create the endpoint settings folder: {error}"))?;
+        let path = dir.join(MODELS_FILE);
+        let document = read_json(&path)?;
+        let api_key = if key_saved(&record.id) {
+            key_command(executable, &record.id)
+        } else {
+            NO_KEY.to_string()
+        };
+        let document = with_endpoint(document, record, &api_key);
+        let bytes = serde_json::to_vec_pretty(&document).map_err(|error| error.to_string())?;
+        crate::project_fs::ProjectDir::open(&dir)?.atomic_write(MODELS_FILE, &bytes)?;
+    }
+    Ok(())
+}
+
+fn reconcile_provider_instances(home_dir: &Path, registry: &Registry) -> Result<(), String> {
+    let mut document = read_json(&home_dir.join(SETTINGS_FILE))?.unwrap_or_else(|| json!({}));
+    if !document.is_object() {
+        return Err("The agent settings must be a JSON object.".into());
+    }
+    let settings = if document.get("settings").is_some() {
+        document.get_mut("settings").expect("settings field exists")
+    } else {
+        &mut document
+    };
+    let settings = settings.as_object_mut().ok_or("The agent settings must be a JSON object.")?;
+    if !settings.get("providerInstances").is_some_and(Value::is_object) {
+        settings.insert("providerInstances".into(), json!({}));
+    }
+    let selected = settings
+        .get("defaultProviderInstanceId")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let provider = settings.get("defaultProvider").and_then(Value::as_str).map(str::to_string);
+    let instances =
+        settings.get_mut("providerInstances").and_then(Value::as_object_mut).expect("an object");
+    instances.retain(|id, _| !id.starts_with(INSTANCE_PREFIX));
+    for record in &registry.endpoints {
+        let instance_id = format!("{INSTANCE_PREFIX}{}", record.id);
+        instances.insert(
+            instance_id,
+            json!({
+                "driver": "pi",
+                "displayName": record.name,
+                "enabled": true,
+                "config": {
+                    "agentDir": endpoint_dir(home_dir, &record.id).to_string_lossy(),
+                    "latticeEndpointId": record.id,
+                    "latticeProvider": provider_kind(&record.id, &record.endpoint.base_url),
+                },
+            }),
+        );
+    }
+    if selected.starts_with(INSTANCE_PREFIX)
+        && !instances.contains_key(&selected)
+        && provider.as_deref() == Some("pi")
+    {
+        let fallback = registry
+            .endpoints
+            .first()
+            .map(|record| format!("{INSTANCE_PREFIX}{}", record.id))
+            .unwrap_or_default();
+        settings.insert("defaultProviderInstanceId".into(), json!(fallback));
+    }
+    write_json(home_dir, SETTINGS_FILE, &document)
+}
+
+pub(crate) fn configure_sidecar(command: &mut Command, home_dir: &Path, executable: &Path) {
+    command.env_remove("PI_CODING_AGENT_DIR");
+    command.env_remove(KEY_VARIABLE);
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with(KEY_VARIABLE_PREFIX) {
+            command.env_remove(name);
+        }
+    }
+    let registry = match load_registry(home_dir) {
+        Ok(registry) => registry,
+        Err(error) => {
+            log::warn!(target: "lattice::model_endpoint", "could not read endpoints: {error}");
+            return;
+        }
+    };
+    if let Err(error) = sync_pi_configs(home_dir, executable, &registry)
+        .and_then(|()| reconcile_provider_instances(home_dir, &registry))
+    {
+        log::warn!(target: "lattice::model_endpoint", "could not configure endpoints: {error}");
+    }
     #[cfg(target_os = "linux")]
-    if saved_key.starts_with('!') {
-        if let Ok(Some(key)) = keychain::read() {
+    for record in &registry.endpoints {
+        if let Ok(Some(key)) = keychain::read(&record.id) {
+            command.env(key_variable(&record.id), key);
+        }
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(record) = registry.endpoints.first() {
+        if let Ok(Some(key)) = keychain::read(&record.id) {
             command.env(KEY_VARIABLE, key);
         }
     }
 }
 
-/// The key the helper prints: on Linux the one Lattice passed in, as the
-/// sandbox has no keychain, else the keychain's.
+#[cfg(any(test, target_os = "linux"))]
 pub(crate) fn helper_key(passed: Option<std::ffi::OsString>) -> Result<Option<String>, String> {
+    helper_key_for("default", passed)
+}
+
+fn helper_key_for(id: &str, passed: Option<std::ffi::OsString>) -> Result<Option<String>, String> {
     if cfg!(target_os = "linux") {
         if let Some(key) = passed.and_then(|key| key.into_string().ok()) {
             return Ok(keychain::normalized(&key));
         }
     }
-    keychain::read()
-}
-
-/// `status_of`, with the key reported only while the keychain still holds it:
-/// a keychain reset leaves `models.json` naming the helper with nothing to
-/// print. A keychain that cannot be read is taken at the file's word.
-fn checked_status(document: Option<&Value>) -> EndpointStatus {
-    let mut status = status_of(document);
-    if status.key_saved && matches!(keychain::read(), Ok(None)) {
-        status.key_saved = false;
+    #[cfg(target_os = "macos")]
+    if !cfg!(test) {
+        return keychain::read_for_helper(id);
     }
-    status
+    match keychain::read(id)? {
+        Some(key) => Ok(Some(key)),
+        None => Ok(None),
+    }
 }
 
-fn save(
-    home_dir: &Path, executable: &Path, endpoint: Endpoint, key: KeyUpdate,
+fn save_profile(
+    home_dir: &Path, executable: &Path, id: Option<String>, name: Option<String>,
+    endpoint: Endpoint, key: KeyUpdate,
 ) -> Result<EndpointStatus, String> {
     let endpoint = endpoint.normalized()?;
-    let document = read_models(home_dir).unwrap_or(None);
-    let had_key = checked_status(document.as_ref()).key_saved;
-    let has_key = match key {
-        KeyUpdate::Keep => had_key,
+    let mut registry = load_registry(home_dir)?;
+    let existing =
+        registry.endpoints.iter().find(|record| Some(record.id.as_str()) == id.as_deref()).cloned();
+    let id = match id {
+        Some(id) => normalized_id(&id)?,
+        None => format!("endpoint-{}", uuid::Uuid::new_v4().simple()),
+    };
+    let name = match name.or_else(|| existing.as_ref().map(|record| record.name.clone())) {
+        Some(name) => normalized_name(&name)?,
+        None => identity_for_url(&endpoint.base_url).1.to_string(),
+    };
+    if !registry.endpoints.iter().any(|record| record.id == id)
+        && registry.endpoints.len() >= MAX_ENDPOINTS
+    {
+        return Err(format!("Keep at most {MAX_ENDPOINTS} endpoints."));
+    }
+    match key {
+        KeyUpdate::Keep => {}
         KeyUpdate::Replace(key) => {
             let key = keychain::normalized(&key).ok_or("That API key is not valid.")?;
-            keychain::save(&key)?;
-            true
+            keychain::save(&id, &key)?;
         }
         KeyUpdate::Remove => {
-            keychain::remove()?;
-            false
-        }
-    };
-    let api_key = if has_key { key_command(executable) } else { NO_KEY.to_string() };
-    let document = with_endpoint(document, &endpoint, &api_key);
-    write_models(home_dir, &document)?;
-    Ok(status_of(Some(&document)))
-}
-
-/// Forget the endpoint: its provider and the key. Other providers someone
-/// added to the file by hand stay; an empty file goes, so the sidecar stops
-/// receiving `PI_CODING_AGENT_DIR`.
-fn remove(home_dir: &Path) -> Result<EndpointStatus, String> {
-    keychain::remove()?;
-    if let Some(mut document) = read_models(home_dir)? {
-        if let Some(providers) = document.get_mut("providers").and_then(Value::as_object_mut) {
-            providers.remove(PROVIDER);
-        }
-        let empty = document["providers"].as_object().is_none_or(Map::is_empty);
-        if empty {
-            let _ = std::fs::remove_file(agent_dir(home_dir).join(MODELS_FILE));
-        } else {
-            write_models(home_dir, &document)?;
+            keychain::remove(&id)?;
         }
     }
-    Ok(status_of(None))
+    let record = EndpointRecord { id: id.clone(), name, endpoint };
+    if let Some(index) = registry.endpoints.iter().position(|existing| existing.id == id) {
+        registry.endpoints[index] = record;
+    } else {
+        registry.endpoints.push(record);
+    }
+    write_registry(home_dir, &registry)?;
+    sync_pi_configs(home_dir, executable, &registry)?;
+    Ok(status_of(&registry, Some(&id)))
 }
 
-/// Keychain reads and network requests block, so each command runs off the
-/// async runtime.
+fn remove_profile(home_dir: &Path, id: &str) -> Result<EndpointStatus, String> {
+    let id = normalized_id(id)?;
+    let mut registry = load_registry(home_dir)?;
+    registry.endpoints.retain(|record| record.id != id);
+    keychain::remove(&id)?;
+    write_registry(home_dir, &registry)?;
+    let dir = endpoint_dir(home_dir, &id);
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir)
+            .map_err(|error| format!("Could not remove the endpoint settings: {error}"))?;
+    }
+    Ok(status_of(&registry, None))
+}
+
 async fn off_thread<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -386,9 +597,12 @@ async fn off_thread<T: Send + 'static>(
         .map_err(|_| "The endpoint settings worker stopped.".to_string())?
 }
 
-/// `home_dir` is the agent's home, `synara/` under the app data folder.
 pub async fn get_model_endpoint(home_dir: PathBuf) -> Result<EndpointStatus, String> {
-    off_thread(move || Ok(checked_status(read_models(&home_dir)?.as_ref()))).await
+    off_thread(move || {
+        let registry = load_registry(&home_dir)?;
+        Ok(status_of(&registry, None))
+    })
+    .await
 }
 
 pub async fn save_model_endpoint(
@@ -397,25 +611,59 @@ pub async fn save_model_endpoint(
     off_thread(move || {
         let executable = std::env::current_exe()
             .map_err(|error| format!("Could not locate the app executable: {error}"))?;
-        save(&home_dir, &executable, endpoint, key)
+        let registry = load_registry(&home_dir)?;
+        let id = registry
+            .endpoints
+            .first()
+            .map(|record| record.id.clone())
+            .unwrap_or_else(|| "default".into());
+        save_profile(&home_dir, &executable, Some(id), None, endpoint, key)
+    })
+    .await
+}
+
+pub async fn save_model_endpoint_profile(
+    home_dir: PathBuf, id: Option<String>, name: Option<String>, endpoint: Endpoint, key: KeyUpdate,
+) -> Result<EndpointStatus, String> {
+    off_thread(move || {
+        let executable = std::env::current_exe()
+            .map_err(|error| format!("Could not locate the app executable: {error}"))?;
+        save_profile(&home_dir, &executable, id, name, endpoint, key)
     })
     .await
 }
 
 pub async fn remove_model_endpoint(home_dir: PathBuf) -> Result<EndpointStatus, String> {
-    off_thread(move || remove(&home_dir)).await
+    off_thread(move || {
+        let registry = load_registry(&home_dir)?;
+        let id = registry
+            .endpoints
+            .first()
+            .map(|record| record.id.clone())
+            .unwrap_or_else(|| "default".into());
+        remove_profile(&home_dir, &id)
+    })
+    .await
 }
 
-/// Try `endpoint`'s first model as the agent would use it. `key` is a draft
-/// typed in the pane; without one, the saved key. Testing saves nothing.
+pub async fn remove_model_endpoint_profile(
+    home_dir: PathBuf, id: String,
+) -> Result<EndpointStatus, String> {
+    off_thread(move || remove_profile(&home_dir, &id)).await
+}
+
 pub async fn test_model_endpoint(
-    endpoint: Endpoint, key: Option<String>,
+    home_dir: PathBuf, endpoint: Endpoint, key: Option<String>,
 ) -> Result<probe::ProbeReport, String> {
     off_thread(move || {
         let endpoint = endpoint.normalized()?;
+        let id = load_registry(&home_dir)?.endpoints.first().map(|record| record.id.clone());
         let key = match key.as_deref().map(str::trim).filter(|key| !key.is_empty()) {
             Some(draft) => Some(keychain::normalized(draft).ok_or("That API key is not valid.")?),
-            None => keychain::read()?,
+            None => match id {
+                Some(id) => helper_key_for(&id, None)?,
+                None => None,
+            },
         };
         Ok(probe::run(
             endpoint.protocol,
@@ -427,18 +675,59 @@ pub async fn test_model_endpoint(
     .await
 }
 
-/// Serve `<executable> agent-endpoint-key`: print the saved key for Pi and
-/// exit. Returns false for an ordinary launch; runs before Tauri or AppKit.
+pub async fn test_model_endpoint_profile(
+    endpoint: Endpoint, key: Option<String>, endpoint_id: Option<String>, _home_dir: PathBuf,
+) -> Result<probe::ProbeReport, String> {
+    off_thread(move || {
+        let endpoint = endpoint.normalized()?;
+        let id = endpoint_id.as_deref().map(normalized_id).transpose()?;
+        let key = match key.as_deref().map(str::trim).filter(|key| !key.is_empty()) {
+            Some(draft) => Some(keychain::normalized(draft).ok_or("That API key is not valid.")?),
+            None => match id {
+                Some(id) => helper_key_for(&id, None)?,
+                None => None,
+            },
+        };
+        Ok(probe::run(
+            endpoint.protocol,
+            &endpoint.base_url,
+            &endpoint.models[0].id,
+            key.as_deref(),
+        ))
+    })
+    .await
+}
+
+#[cfg(target_os = "macos")]
+fn restore_keychain_home() {
+    // macOS resolves the login keychain from HOME, which Synara isolates for providers.
+    unsafe {
+        let user = libc::getpwuid(libc::getuid());
+        if !user.is_null() && !(*user).pw_dir.is_null() {
+            if let Ok(home) = std::ffi::CStr::from_ptr((*user).pw_dir).to_str() {
+                if Path::new(home).is_absolute() {
+                    std::env::set_var("HOME", home);
+                }
+            }
+        }
+    }
+}
+
 pub fn run_cli() -> bool {
     if std::env::args().nth(1).as_deref() != Some(KEY_HELPER) {
         return false;
     }
-    match helper_key(std::env::var_os(KEY_VARIABLE)) {
+    #[cfg(target_os = "macos")]
+    restore_keychain_home();
+    let id = std::env::args().nth(2).unwrap_or_else(|| "default".into());
+    if normalized_id(&id).is_err() {
+        std::process::exit(1);
+    }
+    match helper_key_for(&id, std::env::var_os(key_variable(&id))) {
         Ok(Some(key)) => {
             println!("{key}");
             std::process::exit(0)
         }
-        // Pi reports a key it could not resolve; never say why on stdout.
         Ok(None) | Err(_) => std::process::exit(1),
     }
 }

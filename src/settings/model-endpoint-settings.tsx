@@ -23,18 +23,30 @@ import "./model-endpoint-settings.css";
 type Protocol = "openai-completions" | "anthropic-messages" | "openai-responses" | "google-generative-ai";
 type EndpointModel = { id: string; contextWindow: number; maxTokens: number; images: boolean };
 type Endpoint = { protocol: Protocol; baseUrl: string; models: EndpointModel[] };
+type SavedEndpoint = {
+  id: string;
+  name: string;
+  endpoint: Endpoint;
+  keySaved: boolean;
+};
 /** `get_model_endpoint`: the key itself never comes back, only whether one is saved. */
-type EndpointStatus = { endpoint: Endpoint | null; keySaved: boolean };
+type EndpointStatus = {
+  endpoints: SavedEndpoint[];
+  selectedId: string | null;
+  endpoint: Endpoint | null;
+  keySaved: boolean;
+};
 type KeyUpdate = { action: "keep" } | { action: "replace"; value: string } | { action: "remove" };
 
 /** Typed numbers stay text until saved, so a half-typed field is not reset. */
 type ModelDraft = { id: string; contextWindow: string; maxTokens: string; images: boolean };
-type Draft = { protocol: Protocol; baseUrl: string; key: string; models: ModelDraft[] };
+type Draft = { name: string; protocol: Protocol; baseUrl: string; key: string; models: ModelDraft[] };
 type Busy = "load" | "save" | "test" | "remove" | "restart";
 type Notice = { level: InlineMessageLevel; text: string; restart?: boolean };
 
 type State = {
   saved: EndpointStatus | null;
+  selectedId: string | null;
   draft: Draft;
   /** Shows the Responses and Gemini protocols. */
   advanced: boolean;
@@ -45,6 +57,8 @@ type State = {
 
 type Action =
   | { type: "loaded"; status: EndpointStatus }
+  | { type: "select"; id: string | null }
+  | { type: "new" }
   | { type: "edit"; draft: Partial<Draft> }
   | { type: "model"; index: number; model: Partial<ModelDraft> }
   | { type: "add-model" }
@@ -71,8 +85,9 @@ const PLACEHOLDERS: Record<Protocol, string> = {
 };
 
 function draftOf(endpoint: Endpoint | null): Draft {
-  if (!endpoint) return { protocol: "openai-completions", baseUrl: "", key: "", models: [NEW_MODEL] };
+  if (!endpoint) return { name: "", protocol: "openai-completions", baseUrl: "", key: "", models: [NEW_MODEL] };
   return {
+    name: "",
     protocol: endpoint.protocol,
     baseUrl: endpoint.baseUrl,
     key: "",
@@ -88,14 +103,33 @@ function draftOf(endpoint: Endpoint | null): Draft {
 function reduce(state: State, action: Action): State {
   const { draft } = state;
   switch (action.type) {
-    case "loaded":
+    case "loaded": {
+      const selected = action.status.endpoints.find((endpoint) => endpoint.id === action.status.selectedId)
+        ?? action.status.endpoints[0];
       return {
         ...state,
         saved: action.status,
-        draft: draftOf(action.status.endpoint),
-        advanced: ADVANCED.includes(action.status.endpoint?.protocol ?? "openai-completions"),
+        selectedId: selected?.id ?? null,
+        draft: { ...draftOf(selected?.endpoint ?? null), name: selected?.name ?? "" },
+        advanced: ADVANCED.includes(selected?.endpoint.protocol ?? "openai-completions"),
         busy: null,
       };
+    }
+    case "select": {
+      if (action.id === null) return { ...state, selectedId: null, draft: draftOf(null), notice: null, report: null };
+      const selected = state.saved?.endpoints.find((endpoint) => endpoint.id === action.id);
+      if (!selected) return state;
+      return {
+        ...state,
+        selectedId: selected.id,
+        draft: { ...draftOf(selected.endpoint), name: selected.name },
+        advanced: ADVANCED.includes(selected.endpoint.protocol),
+        notice: null,
+        report: null,
+      };
+    }
+    case "new":
+      return { ...state, selectedId: null, draft: draftOf(null), notice: null, report: null };
     case "edit": return { ...state, draft: { ...draft, ...action.draft }, notice: null, report: null };
     case "model": {
       const models = draft.models.map((model, index) => (index === action.index ? { ...model, ...action.model } : model));
@@ -108,7 +142,16 @@ function reduce(state: State, action: Action): State {
     case "busy": return { ...state, busy: action.busy, notice: null, report: action.busy === "test" ? null : state.report };
     case "done": {
       if (!action.status) return { ...state, busy: null, notice: action.notice };
-      return { ...state, busy: null, notice: action.notice, saved: action.status, draft: draftOf(action.status.endpoint) };
+      const status = action.status;
+      return {
+        ...state,
+        busy: null,
+        notice: action.notice,
+        saved: status,
+        selectedId: status.selectedId ?? status.endpoints[0]?.id ?? null,
+        draft: { ...draftOf(status.endpoint), name: status.endpoints.find((item) => item.id === status.selectedId)?.name ?? "" },
+        advanced: ADVANCED.includes(status.endpoint?.protocol ?? "openai-completions"),
+      };
     }
     case "tested": return { ...state, busy: null, report: action.report };
   }
@@ -143,7 +186,7 @@ function endpointOf(draft: Draft): Endpoint | null {
 export function ModelEndpointSettings(props: { openTab: (tab: SettingsTab) => void }) {
   const { t } = useLingui();
   const [state, dispatch] = useReducer(reduce, {
-    saved: null, draft: draftOf(null), advanced: false, busy: "load", notice: null, report: null,
+    saved: null, selectedId: null, draft: draftOf(null), advanced: false, busy: "load", notice: null, report: null,
   });
   const active = useRef(true);
 
@@ -153,7 +196,7 @@ export function ModelEndpointSettings(props: { openTab: (tab: SettingsTab) => vo
       (status) => { if (active.current) dispatch({ type: "loaded", status }); },
       () => {
         if (!active.current) return;
-        dispatch({ type: "loaded", status: { endpoint: null, keySaved: false } });
+        dispatch({ type: "loaded", status: { endpoints: [], selectedId: null, endpoint: null, keySaved: false } });
         dispatch({ type: "done", notice: { level: "error", text: t`Couldn’t read the endpoint settings. Reopen Settings to retry` } });
       },
     );
@@ -188,19 +231,33 @@ export function ModelEndpointSettings(props: { openTab: (tab: SettingsTab) => vo
   const save = (key: KeyUpdate) => run("save", async () => {
     const endpoint = endpointOf(state.draft);
     if (!endpoint) return dispatch({ type: "done", notice: { level: "error", text: t`Token limits must be whole numbers.` } });
-    const status = await invoke<EndpointStatus>("save_model_endpoint", { endpoint, key });
-    // The picker lists the models under Pi, grouped by the address's host.
+    const selected = state.saved?.endpoints.find((item) => item.id === state.selectedId);
+    const preset = PROVIDER_PRESETS.find((item) => item.baseUrl === state.draft.baseUrl.trim());
+    const id = selected?.id ?? preset?.id;
+    const name = state.draft.name.trim() || selected?.name || preset?.name;
+    const status = await invoke<EndpointStatus>("save_model_endpoint", {
+      endpoint,
+      key,
+      ...(id ? { id } : {}),
+      ...(name ? { name } : {}),
+    });
+    // The picker lists the models under Pi, grouped by the endpoint's provider instance.
     const host = hostOf(status.endpoint?.baseUrl);
     if (active.current) await applied(status, t`Saved. In the Agent panel’s model menu, open Pi and choose a model under ${host}.`);
   });
   const remove = () => run("remove", async () => {
-    const status = await invoke<EndpointStatus>("remove_model_endpoint");
+    if (!state.selectedId) return;
+    const status = await invoke<EndpointStatus>("remove_model_endpoint", { id: state.selectedId });
     if (active.current) await applied(status, t`Endpoint removed.`);
   });
   const test = () => run("test", async () => {
     const endpoint = endpointOf(state.draft);
     if (!endpoint) return dispatch({ type: "done", notice: { level: "error", text: t`Token limits must be whole numbers.` } });
-    const report = await invoke<ProbeReport>("test_model_endpoint", { endpoint, key: state.draft.key.trim() || null });
+    const report = await invoke<ProbeReport>("test_model_endpoint", {
+      endpoint,
+      key: state.draft.key.trim() || null,
+      endpointId: state.selectedId,
+    });
     if (active.current) dispatch({ type: "tested", report });
   });
   const restart = () => run("restart", async () => {
@@ -209,6 +266,7 @@ export function ModelEndpointSettings(props: { openTab: (tab: SettingsTab) => vo
   });
 
   const { draft, saved, busy, report } = state;
+  const selected = saved?.endpoints.find((item) => item.id === state.selectedId);
   const disabled = busy !== null;
   const keyText = draft.key.trim();
   const keyUpdate: KeyUpdate = keyText ? { action: "replace", value: keyText } : { action: "keep" };
@@ -248,11 +306,43 @@ export function ModelEndpointSettings(props: { openTab: (tab: SettingsTab) => vo
           <Button size="compact" variant="secondary" onClick={() => props.openTab("agent")}>{t`Open Providers`}</Button>
         </SettingsRow>
       </SettingsGroup>
+      {saved && saved.endpoints.length > 0 && (
+        <SettingsGroup title={t`Configured endpoints`} data-setting="model-endpoint-list">
+          <SettingsRow label={t`Switch endpoint`} description={t`Each endpoint keeps its own key and models. Select one to edit it, or add another provider.`}>
+            <Button size="compact" variant="secondary" disabled={disabled} onClick={() => dispatch({ type: "new" })}>
+              <Plus size={13} /> {t`New endpoint`}
+            </Button>
+          </SettingsRow>
+          <div className="model-endpoint-saved">
+            {saved.endpoints.map((item) => (
+              <Button
+                key={item.id}
+                size="compact"
+                variant={state.selectedId === item.id ? "primary" : "secondary"}
+                disabled={disabled}
+                aria-label={t`Edit ${item.name}`}
+                aria-pressed={state.selectedId === item.id}
+                onClick={() => dispatch({ type: "select", id: item.id })}
+              >
+                {item.name}
+              </Button>
+            ))}
+          </div>
+        </SettingsGroup>
+      )}
       <form
         className="model-endpoint-form"
         onSubmit={(event) => { event.preventDefault(); void save(keyUpdate); }}
       >
         <SettingsGroup title={t`Endpoint`} data-setting="model-endpoint-address">
+          <SettingsRow label={t`Endpoint name`} htmlFor="model-endpoint-name" description={t`Shown as the provider name in the Agent panel.`} />
+          <div className="model-endpoint-field">
+            <Input
+              id="model-endpoint-name" autoComplete="off" maxLength={80} disabled={disabled}
+              placeholder={t`Provider name`} value={draft.name}
+              onChange={(event) => dispatch({ type: "edit", draft: { name: event.target.value } })}
+            />
+          </div>
           <SettingsRow
             label={t`Provider`}
             description={t`Picks a domestic provider's OpenAI-compatible endpoint and its models; you still paste your own API key below. Everything stays editable.`}
@@ -271,6 +361,7 @@ export function ModelEndpointSettings(props: { openTab: (tab: SettingsTab) => vo
                   onClick={() => dispatch({
                     type: "edit",
                     draft: {
+                      name: preset.name,
                       protocol: preset.protocol,
                       baseUrl: preset.baseUrl,
                       models: preset.models.map((model) => ({
@@ -314,17 +405,17 @@ export function ModelEndpointSettings(props: { openTab: (tab: SettingsTab) => vo
           <SettingsRow
             label={t`API key`}
             htmlFor="model-endpoint-key"
-            description={saved?.keySaved ? t`Saved in the keychain. Enter a new one to replace it.` : t`Kept in the macOS keychain. Leave it empty for a local server that needs none.`}
+            description={selected?.keySaved ? t`Saved in the keychain. Enter a new one to replace it.` : t`Kept in the macOS keychain. Leave it empty for a local server that needs none.`}
             data-setting="model-endpoint-key"
           >
-            {saved?.keySaved && (
+            {selected?.keySaved && (
               <Button size="compact" variant="ghost" disabled={disabled} onClick={() => void save({ action: "remove" })}>{t`Remove key`}</Button>
             )}
           </SettingsRow>
           <div className="model-endpoint-field">
             <Input
               id="model-endpoint-key" type="password" autoComplete="off" spellCheck={false} maxLength={16384} disabled={disabled}
-              placeholder={saved?.keySaved ? t`Enter a replacement key` : t`Paste your API key`} value={draft.key}
+              placeholder={selected?.keySaved ? t`Enter a replacement key` : t`Paste your API key`} value={draft.key}
               onChange={(event) => dispatch({ type: "edit", draft: { key: event.target.value } })}
             />
           </div>

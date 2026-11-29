@@ -493,7 +493,7 @@ impl ModelEndpointPane {
                 let endpoint =
                     serde_json::from_value(endpoint).map_err(|error| error.to_string())?;
                 lattice_core::runtime::block_on(lattice_core::model_endpoint::test_model_endpoint(
-                    endpoint, key,
+                    agent_home(), endpoint, key,
                 ))
                 .and_then(|report| serde_json::to_value(report).map_err(|error| error.to_string()))
             },
