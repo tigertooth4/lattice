@@ -10,6 +10,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { loadVisualMarkdownEditorModule } from "../canvas/canvas-lazy-modules";
 import { SAVE_BEFORE_CLOSE_EVENT } from "./use-save-before-close";
+import { FORMAT_ON_SAVE_KEY } from "../settings/use-format-on-save";
 
 const { renderApp } = appHarness({ documentCanvas });
 
@@ -46,6 +47,17 @@ describe("saving before the window closes or Lattice quits", () => {
       { id: 7, saved: true },
     ]));
     expect(invokeCalls("enable_save_before_close")).toHaveLength(1);
+  });
+
+  it("writes without waiting for format-on-save when the window closes", async () => {
+    localStorage.setItem(FORMAT_ON_SAVE_KEY, "true");
+    await openWithTyping({ format_latex: () => new Promise<string>(() => {}) });
+    emitTauriEvent(SAVE_BEFORE_CLOSE_EVENT, 8);
+    await waitFor(() => expect(closeTimeline("main.tex")).toEqual([
+      `${SOURCE} last words`,
+      { id: 8, saved: true },
+    ]));
+    expect(invokeCalls("format_latex")).toEqual([]);
   });
 
   it("publishes and writes an edit still pending in the visual Markdown editor", async () => {

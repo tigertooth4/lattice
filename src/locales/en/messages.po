@@ -2170,6 +2170,11 @@ msgstr "Algorithm"
 msgid "Algorithm block (requires algorithm and algpseudocode)"
 msgstr "Algorithm block (requires algorithm and algpseudocode)"
 
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Align and indent .tex files with latexindent when saving."
+msgstr "Align and indent .tex files with latexindent when saving."
+
 #: src/editor/markdown/engine/views/image-view.tsx
 msgid "Align center"
 msgstr "Align center"
@@ -5021,6 +5026,10 @@ msgstr "Could not find included file “{path}”."
 msgid "Could not find this passage in the PDF"
 msgstr "Could not find this passage in the PDF"
 
+#: src/app/use-document-save.ts
+msgid "Could not format {primaryPath}; saving without formatting."
+msgstr "Could not format {primaryPath}; saving without formatting."
+
 #: src/overleaf/use-overleaf-realtime.ts
 msgid "Could not hand this file back to Overleaf sync ({detail}). Syncing remains paused for this file."
 msgstr "Could not hand this file back to Overleaf sync ({detail}). Syncing remains paused for this file."
@@ -7280,6 +7289,7 @@ msgid "For developing a plugin: Lattice runs the folder in place, so your edits 
 msgstr "For developing a plugin: Lattice runs the folder in place, so your edits apply on the next run."
 
 #: src/app/format-document.ts
+#: src/app/use-document-save.ts
 msgid "Format"
 msgstr "Format"
 
@@ -7291,6 +7301,11 @@ msgstr "Format currently supports .tex, .cls, and .sty files."
 #: src/app/use-command-table.ts
 msgid "Format document"
 msgstr "Format document"
+
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Format LaTeX on save"
+msgstr "Format LaTeX on save"
 
 #: src/editor/latex/latex-selection-toolbar.tsx
 #: src/editor/latex/visual/visual-selection-toolbar.ts

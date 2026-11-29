@@ -85,6 +85,8 @@ export type SettingsDialogProps = DoctorSettingsProps & {
   windowBacking: WindowBacking;
   buildPreferences: BuildPreferences;
   setBuildPreferences: (preferences: BuildPreferences) => void;
+  formatOnSave: boolean;
+  setFormatOnSave: (enabled: boolean) => void;
   hasProject: boolean;
   project: ProjectSnapshot | null;
   onUpdateManifest: (patch: {
@@ -441,6 +443,13 @@ function EditorSettingsPane({ projectWordDraft, setProjectWordDraft, ...props }:
           label={t`Check spelling`}
           checked={props.appearance.editorSpellcheck}
           onChange={(editorSpellcheck) => props.setAppearance({ ...props.appearance, editorSpellcheck })}
+        />
+        <SwitchField
+          data-setting="format-on-save"
+          label={t`Format LaTeX on save`}
+          description={t`Align and indent .tex files with latexindent when saving.`}
+          checked={props.formatOnSave}
+          onChange={props.setFormatOnSave}
         />
         <SpellingLanguagesRow />
         <SettingsRow

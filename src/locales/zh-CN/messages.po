@@ -2170,6 +2170,11 @@ msgstr "算法"
 msgid "Algorithm block (requires algorithm and algpseudocode)"
 msgstr "算法块（需要 algorithm 与 algpseudocode）"
 
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Align and indent .tex files with latexindent when saving."
+msgstr "保存时使用 latexindent 对齐并缩进 .tex 文件。"
+
 #: src/editor/markdown/engine/views/image-view.tsx
 msgid "Align center"
 msgstr "居中"
@@ -5021,6 +5026,10 @@ msgstr "找不到文件“{path}”"
 msgid "Could not find this passage in the PDF"
 msgstr "在 PDF 里找不到这段文字"
 
+#: src/app/use-document-save.ts
+msgid "Could not format {primaryPath}; saving without formatting."
+msgstr "无法格式化 {primaryPath}，将保存原文。"
+
 #: src/overleaf/use-overleaf-realtime.ts
 msgid "Could not hand this file back to Overleaf sync ({detail}). Syncing remains paused for this file."
 msgstr "此文件暂停同步（{detail}）"
@@ -7280,6 +7289,7 @@ msgid "For developing a plugin: Lattice runs the folder in place, so your edits 
 msgstr "用于开发插件：Lattice 直接运行该文件夹，修改会在下次运行时生效。"
 
 #: src/app/format-document.ts
+#: src/app/use-document-save.ts
 msgid "Format"
 msgstr "排版"
 
@@ -7291,6 +7301,11 @@ msgstr "格式化目前只支持 .tex、.cls 和 .sty 文件"
 #: src/app/use-command-table.ts
 msgid "Format document"
 msgstr "整理排版"
+
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Format LaTeX on save"
+msgstr "保存时格式化 LaTeX"
 
 #: src/editor/latex/latex-selection-toolbar.tsx
 #: src/editor/latex/visual/visual-selection-toolbar.ts

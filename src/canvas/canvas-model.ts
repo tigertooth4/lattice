@@ -58,6 +58,8 @@ type CanvasDocument = Readonly<{
   setSource: (value: string, base?: string, typed?: OtOp[]) => void;
   /** Whether `value` is the source as it came from outside the writer's editing (an agent, a collaborator), which is no undo step. */
   isOutsideSource?: (value: string) => boolean;
+  /** Whether `value` is a formatter result, whose small edits should map the caret individually. */
+  isFormattedSource?: (value: string) => boolean;
   onSave: () => Promise<boolean>;
   onVisualMarkdownFlushChange?: (flush: (() => boolean) | null) => void;
   onMarkdownModeViewportCaptureChange?: (capture: (() => void) | null) => void;

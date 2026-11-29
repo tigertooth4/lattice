@@ -208,6 +208,7 @@ export function useDocumentSurfaces({
         activeFile: documents.canvas.path,
         setSource: documents.canvas.setText,
         isOutsideSource: documents.canvas.isOutsideText,
+        isFormattedSource: documents.canvas.isFormattedText,
         onSave: save,
         onVisualMarkdownFlushChange: documents.canvas.registerFlush,
         onMarkdownModeViewportCaptureChange: documents.canvas.registerViewportCapture,

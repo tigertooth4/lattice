@@ -29,6 +29,7 @@ export const NOTHING_SAVED: SaveStatus = { phase: "saved", at: null, path: null 
  * last one asked for, which the next waits behind (never rejects).
  */
 export type SaveActivity = { pending: number; generation: number; queue: Promise<boolean> };
+export type SaveOptions = { format?: boolean };
 
 export const createSaveActivity = (): SaveActivity => ({ pending: 0, generation: 0, queue: Promise.resolve(true) });
 
@@ -49,13 +50,14 @@ export function trackSave(
   activity: SaveActivity,
   root: string | undefined,
   setSaveStatus: Dispatch<SetStateAction<SaveStatus & { root?: string }>>,
-  saveContents: () => Promise<boolean>,
+  saveContents: (options?: SaveOptions) => Promise<boolean>,
+  options?: SaveOptions,
 ): Promise<boolean> {
   const idle = activity.pending === 0;
   activity.pending += 1;
   activity.generation += 1;
   const slow = window.setTimeout(() => setSaveStatus((status) => ({ ...(status.root === root ? status : NOTHING_SAVED), phase: "saving", root })), SAVING_SHOWN_AFTER_MS);
-  const saving = idle ? saveContents() : activity.queue.then(saveContents);
+  const saving = idle ? saveContents(options) : activity.queue.then(() => saveContents(options));
   activity.queue = saving.catch(() => false);
   return saving.finally(() => {
     activity.pending -= 1;

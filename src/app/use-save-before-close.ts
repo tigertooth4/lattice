@@ -7,13 +7,14 @@ import { showWarning } from "./notify";
 import { disposeWhenSettled } from "./effect-helpers";
 import { listenInThisWindow } from "./window-events";
 import { flushWindowProjectGroup } from "./window-projects";
+import type { SaveOptions } from "./save-activity";
 
 /** The backend asks this window to save before it closes or Lattice quits (src-tauri/src/save_before_close.rs). */
 export const SAVE_BEFORE_CLOSE_EVENT = "save-before-close";
 
 type Edits = {
   flush: () => boolean;
-  save: () => Promise<boolean>;
+  save: (options?: SaveOptions) => Promise<boolean>;
   hasUnsavedEdits: () => boolean;
 };
 
@@ -46,7 +47,7 @@ export function useSaveBeforeClose({ browserHosted, ...edits }: Edits & { browse
       const { flush, save } = editsRef.current;
       // An unfinished IME composition cannot be published; everything else is.
       flush();
-      const saved = await save().catch(() => false);
+      const saved = await save({ format: false }).catch(() => false);
       const closing = saved || closeAnywayRef.current;
       closeAnywayRef.current = !closing;
       if (!closing) showWarning(warningRef.current);
@@ -76,7 +77,7 @@ export function useSaveBeforeClose({ browserHosted, ...edits }: Edits & { browse
       flush();
       if (!hasUnsavedEdits()) return;
       // Sending the invoke begins synchronously before the page is discarded.
-      void save();
+      void save({ format: false });
       // In a browser tab, the confirmation keeps a just-typed buffer alive long
       // enough for the loopback write to finish. A desktop window shows no such
       // prompt; its close and quit already waited for the save above.
@@ -93,7 +94,7 @@ export function useSaveBeforeClose({ browserHosted, ...edits }: Edits & { browse
     // App renders this hook on startup, and each hook there is counted.
     const unregisterCrash = registerCrashEdits({
       flush: () => editsRef.current.flush(),
-      save: () => editsRef.current.save(),
+      save: () => editsRef.current.save({ format: false }),
     });
     return () => {
       window.removeEventListener("beforeunload", saveLeavingPage);

@@ -168,6 +168,7 @@ export function useSourceSession(props: DocumentCanvasProps, options: SourceSess
     },
     onChange,
     isOutsideValue: (value: string) => latestRef.current.document.isOutsideSource?.(value) ?? false,
+    isFormattedValue: (value: string) => latestRef.current.document.isFormattedSource?.(value) ?? false,
     onUpdate: (update: ViewUpdate) => {
       // "pending" keeps the last answer. In LaTeX every typed letter queries the
       // completion sources (pending) and usually finds nothing (null), and

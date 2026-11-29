@@ -1,17 +1,19 @@
 import {
-  editorViewAt, expectNotification, fileNodes, invokeCalls, openTreeFile, projectSnapshot, refreshableProject, type Commands,
+  editorViewAt, expectNotification, fileNodes, findProjectTreeItem, invokeCalls, nextFrames, openTreeFile, projectSnapshot, refreshableProject, setAutoBuildMode, type Commands,
 } from "./app-test-utils";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { appHarness } from "./app-test-mount";
 import { documentCanvas } from "./app-test-canvas";
+import { FORMAT_ON_SAVE_KEY } from "../settings/use-format-on-save";
 
 const { renderApp } = appHarness({ documentCanvas });
 
 const pathOf = (args: InvokeArgs | undefined) => (args as { path?: string } | undefined)?.path;
 const MAIN = "\\begin{document}\n\\section{Long}\nUnformatted\n\\end{document}\n";
 const FORMATTED = "\\begin{document}\n  \\section{Long}\n  Formatted by latexindent\n\\end{document}\n";
+const INDENTED = "\\begin{document}\n  \\section{Long}\n  Unformatted\n\\end{document}\n";
 const OTHER = "\\section{Other}\nA different file\n";
 const editorText = () => document.querySelector(".source-editor .cm-content")?.textContent ?? "";
 
@@ -51,6 +53,22 @@ describe("Format document", () => {
     await waitFor(() => expect(editorText()).toContain("Formatted by latexindent"));
   });
 
+  it("keeps the caret and selection with their text when formatting", async () => {
+    const formatter = slowFormatter();
+    renderApp(formatter.commands);
+    await openTreeFile("main.tex");
+    await waitFor(() => expect(editorText()).toContain("Unformatted"));
+    const view = editorViewAt(".source-editor .cm-editor");
+    view.dispatch({ selection: { anchor: MAIN.indexOf("Long") + 2, head: MAIN.indexOf("Unformatted") + 4 } });
+
+    await formatFromPalette();
+    formatter.finish(INDENTED);
+
+    await waitFor(() => expect(view.state.doc.toString()).toBe(INDENTED));
+    expect(view.state.selection.main.anchor).toBe(INDENTED.indexOf("Long") + 2);
+    expect(view.state.selection.main.head).toBe(INDENTED.indexOf("Unformatted") + 4);
+  });
+
   it("drops a result that comes back after the writer switched files, and says so", async () => {
     const formatter = slowFormatter();
     renderApp(formatter.commands);
@@ -85,5 +103,98 @@ describe("Format document", () => {
     await expectNotification(/main\.tex changed while it was being formatted/);
     expect(editorText()).toContain("Typed meanwhile");
     expect(editorText()).not.toContain("Formatted by latexindent");
+  });
+});
+
+const EDITED = `${MAIN}% edited\n`;
+const writes = () => invokeCalls("write_project_file").map(([, args]) => (args as { content: string }).content);
+
+async function openEdited(commands: Commands) {
+  localStorage.setItem(FORMAT_ON_SAVE_KEY, "true");
+  setAutoBuildMode("manual");
+  renderApp(commands);
+  await openTreeFile("main.tex");
+  const view = editorViewAt(".source-editor .cm-editor");
+  view.dispatch({ changes: { from: view.state.doc.length, insert: "% edited\n" }, userEvent: "input.type" });
+  return view;
+}
+
+describe("Format LaTeX on save", () => {
+  it("formats before writing and keeps the formatted buffer clean", async () => {
+    const formatter = slowFormatter();
+    const view = await openEdited(formatter.commands);
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    await waitFor(() => expect(invokeCalls("format_latex")).toHaveLength(1));
+    formatter.finish(FORMATTED);
+    await waitFor(() => expect(writes()).toEqual([FORMATTED]));
+    await waitFor(() => expect(view.state.doc.toString()).toBe(FORMATTED));
+  });
+
+  it("keeps the caret and selection with their text when formatting on save", async () => {
+    const formatter = slowFormatter();
+    const view = await openEdited(formatter.commands);
+    view.dispatch({ selection: { anchor: MAIN.indexOf("Long") + 2, head: MAIN.indexOf("Unformatted") + 4 } });
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    await waitFor(() => expect(invokeCalls("format_latex")).toHaveLength(1));
+    formatter.finish(INDENTED);
+    await waitFor(() => expect(view.state.doc.toString()).toBe(INDENTED));
+    expect(view.state.selection.main.anchor).toBe(INDENTED.indexOf("Long") + 2);
+    expect(view.state.selection.main.head).toBe(INDENTED.indexOf("Unformatted") + 4);
+  });
+
+  it("formats after an automatic save", async () => {
+    const formatter = slowFormatter();
+    await openEdited(formatter.commands);
+    await waitFor(() => expect(invokeCalls("format_latex")).toHaveLength(1), { timeout: 3_000 });
+    formatter.finish(FORMATTED);
+    await waitFor(() => expect(writes()).toEqual([FORMATTED]));
+  });
+
+  it("saves its snapshot without replacing typing made while formatting", async () => {
+    const formatter = slowFormatter();
+    const view = await openEdited(formatter.commands);
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    await waitFor(() => expect(invokeCalls("format_latex")).toHaveLength(1));
+    view.dispatch({ changes: { from: view.state.doc.length, insert: "Typed meanwhile\n" }, userEvent: "input.type" });
+    formatter.finish(FORMATTED);
+    await waitFor(() => expect(writes()).toEqual([EDITED]));
+    expect(view.state.doc.toString()).toBe(`${EDITED}Typed meanwhile\n`);
+  });
+
+  it("does not apply the result to a file switched to while formatting", async () => {
+    const formatter = slowFormatter();
+    await openEdited(formatter.commands);
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    await waitFor(() => expect(invokeCalls("format_latex")).toHaveLength(1));
+    fireEvent.click(await findProjectTreeItem("other.tex"));
+    await nextFrames(3);
+    formatter.finish(FORMATTED);
+    await waitFor(() => expect(editorText()).toContain("A different file"));
+    expect(writes()).toEqual([EDITED]);
+    expect(editorText()).not.toContain("Formatted by latexindent");
+  });
+
+  it("saves the original text and explains a formatter failure", async () => {
+    const formatter = slowFormatter();
+    const view = await openEdited({
+      ...formatter.commands,
+      format_latex: () => Promise.reject(new Error("latexindent is not installed")),
+    });
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    await waitFor(() => expect(writes()).toEqual([EDITED]));
+    expect(view.state.doc.toString()).toBe(EDITED);
+    await expectNotification(/saving without formatting/);
+  });
+
+  it("does not invoke the formatter when the setting is off", async () => {
+    const formatter = slowFormatter();
+    setAutoBuildMode("manual");
+    renderApp(formatter.commands);
+    await openTreeFile("main.tex");
+    const view = editorViewAt(".source-editor .cm-editor");
+    view.dispatch({ changes: { from: view.state.doc.length, insert: "% edited\n" }, userEvent: "input.type" });
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    await waitFor(() => expect(writes()).toEqual([EDITED]));
+    expect(invokeCalls("format_latex")).toEqual([]);
   });
 });
