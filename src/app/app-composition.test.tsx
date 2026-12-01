@@ -632,7 +632,7 @@ describe("builds and the PDF reader", () => {
     });
   });
 
-  it("keeps the caret during repeated failed autosave builds but still navigates on manual Build", async () => {
+  it("keeps the caret during repeated failed autosave builds and a manual Build alike", async () => {
     setAutoBuildMode("automatic");
     let diskSource = "\\documentclass{article}\n\\begin{document}\n\\label{intro\nNext line\n\\end{document}\n";
     let buildCount = 0;
@@ -652,6 +652,7 @@ describe("builds and the PDF reader", () => {
     });
     await screen.findByLabelText("Compile diagnostics");
     const view = editorViewAt();
+    let caret = view.state.selection.main.head;
 
     for (const insert of ["中文", "修改"]) {
       const previousBuilds = buildCount;
@@ -663,17 +664,23 @@ describe("builds and the PDF reader", () => {
         });
       });
       const expectedText = view.state.doc.toString();
+      caret = from + insert.length;
       await waitFor(() => expect(buildCount).toBe(previousBuilds + 1), { timeout: 3_000 });
       await waitForBuildIdle();
       // Navigation runs on an animation frame after the build result renders.
       await act(async () => { await pause(100); });
       expect(view.state.doc.toString()).toBe(expectedText);
-      expect(view.state.selection.main.head).toBe(from + insert.length);
+      expect(view.state.selection.main.head).toBe(caret);
       expect(view.hasFocus).toBe(true);
     }
 
+    const builds = buildCount;
     fireEvent.click(buildButton());
-    await waitFor(() => expect(view.state.selection.main.head).toBe(view.state.doc.line(4).from));
+    await waitFor(() => expect(buildCount).toBe(builds + 1));
+    await waitForBuildIdle();
+    // A failed build lists its problems in the panel; the caret stays put.
+    await act(async () => { await pause(100); });
+    expect(view.state.selection.main.head).toBe(caret);
   });
   // App resets build tracking from effects whose cleanup cancels the queued
   // pass; they must follow the project and App's lifetime, not its renders.
