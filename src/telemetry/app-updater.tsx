@@ -47,7 +47,7 @@ import {
   type AppToastOptions,
 } from "./app-log-store";
 
-type UpdateMode = "auto" | "manual";
+type UpdateMode = "auto" | "manual" | "never";
 /** `ready`: installed on disk, used from the next launch or a restart. */
 type UpdatePhase =
   | "idle" | "checking" | "up-to-date" | "available" | "downloading" | "installing" | "ready" | "restarting" | "error";
@@ -66,7 +66,7 @@ const DEFAULT_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // every 6 hours
 // Storage failures fall back to manual, and a choice that cannot be saved still
 // applies for this session. Shared by every window (shared-setting.ts): one
 // opened before the writer switched to manual must not go on installing.
-const updateModeSetting = sharedSetting(MODE_KEY, () => loadChoice<UpdateMode>(MODE_KEY, ["auto"], "manual"), {
+const updateModeSetting = sharedSetting(MODE_KEY, () => loadChoice<UpdateMode>(MODE_KEY, ["auto", "manual", "never"], "manual"), {
   serialize: (mode) => mode,
 });
 
@@ -208,6 +208,7 @@ function showRestartOffer(version: string, restart: () => void) {
 function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true): UpdaterApi {
   useLinuxReleaseNotice(intervalMs, autoCheck);
   const [mode] = useSharedSetting(updateModeSetting);
+  const checksEnabled = mode !== "never";
   const [state, setState] = useState<UpdaterState>(IDLE);
   const pendingRef = useRef<TauriUpdate | null>(null);
   const installingRef = useRef(false);
@@ -227,6 +228,10 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
   const checkRetriesRef = useRef<AbortController | null>(null);
   const installRetriesRef = useRef<AbortController | null>(null);
   const modeRef = useLatestRef(mode);
+  const versionIsHeld = useCallback(() => modeRef.current === "never", [modeRef]);
+  const notify = useCallback((level: AppLogLevel, title: string, detail: string, options: AppToastOptions) => {
+    if (!versionIsHeld()) showUpdateToast(level, title, detail, options);
+  }, [versionIsHeld]);
 
   const patch = useCallback((next: Partial<UpdaterState>) => {
     setState((current) => ({ ...current, ...next }));
@@ -257,9 +262,9 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
     const detail = toMessage(reason);
     patch({ phase: "error", error: detail, errorKind });
     const title = i18n._(FAILURE_TITLES[errorKind]);
-    if (toast) showUpdateToast("error", title, toast.detail, toast.options);
+    if (toast) notify("error", title, toast.detail, toast.options);
     else addAppLog({ level: "error", source: i18n._(msg`App updater`), title, detail, toast: false });
-  }, [patch]);
+  }, [notify, patch]);
 
   /**
    * Restart into the installed update. `confirmed` skips the warning about
@@ -268,21 +273,21 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
   const restart = useCallback((confirmed = false) => {
     const attempt = async (confirmed: boolean): Promise<void> => {
       const update = pendingRef.current;
-      if (!update || !installedRef.current || restartingRef.current) return;
+      if (versionIsHeld() || !update || !installedRef.current || restartingRef.current) return;
       restartingRef.current = true;
       const { version } = update;
       const running = confirmed ? null : await runningWorkStoppedByRestart();
       if (running) {
         restartingRef.current = false;
         // Closing the warning keeps the update for the next launch, as Later would.
-        showUpdateToast("warning", i18n._(msg`Restart Lattice now?`), i18n._(msg`Restarting now stops ${running}.`), {
+        notify("warning", i18n._(msg`Restart Lattice now?`), i18n._(msg`Restarting now stops ${running}.`), {
           timeoutMs: 0,
           primaryAction: { label: i18n._(msg`Restart anyway`), onClick: () => void attempt(true), keepOpen: true },
         });
         return;
       }
       patch({ phase: "restarting" });
-      showUpdateToast("info", i18n._(msg`Restarting…`), i18n._(msg`Version ${version}`), { timeoutMs: 0, progress: "indeterminate" });
+      notify("info", i18n._(msg`Restarting…`), i18n._(msg`Version ${version}`), { timeoutMs: 0, progress: "indeterminate" });
       try {
         await restartLattice();
       } catch {
@@ -290,11 +295,11 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
         // open, with the restart still on offer.
         restartingRef.current = false;
         patch({ phase: "ready" });
-        showRestartOffer(version, () => void attempt(false));
+        if (!versionIsHeld()) showRestartOffer(version, () => void attempt(false));
       }
     };
     return attempt(confirmed);
-  }, [patch]);
+  }, [versionIsHeld, notify, patch]);
 
   /**
    * Download and install the pending update; `restartAfter` then restarts into
@@ -307,7 +312,7 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
    */
   const installUpdate = useCallback(async function installUpdate(restartAfter: boolean, fresh = false): Promise<void> {
     const held = pendingRef.current;
-    if (!held || installingRef.current) return;
+    if (!held || installingRef.current || versionIsHeld()) return;
     if (installedRef.current) {
       if (restartAfter) await restart();
       return;
@@ -315,6 +320,15 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
     installingRef.current = true;
     installFailedRef.current = false;
     const newer = fresh ? null : await recheckNewest();
+    if (versionIsHeld()) {
+      const pending = pendingRef.current;
+      if (pending) discardUpdate(pending);
+      if (newer && newer !== pending) discardUpdate(newer);
+      pendingRef.current = null;
+      installingRef.current = false;
+      patch(IDLE);
+      return;
+    }
     if (newer && newer.version !== held.version && pendingRef.current === held) {
       pendingRef.current = newer;
       discardUpdate(held);
@@ -331,6 +345,11 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
     const installed = async () => {
       installingRef.current = false;
       installedRef.current = true;
+      if (versionIsHeld()) {
+        patch(IDLE);
+        dismissAppToastByDedupeKey(UPDATE_TOAST);
+        return;
+      }
       patch({ phase: "ready" });
       if (restartAfter) await restart();
       else showRestartOffer(version, () => void restart());
@@ -346,13 +365,13 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
       installingRef.current = false;
       pendingRef.current = null;
       patch({ phase: "idle" });
-      if (restartAfter) showUpdateToast("info", i18n._(msg`Another Lattice window is installing this update.`), versionLine, {});
+      if (restartAfter) notify("info", i18n._(msg`Another Lattice window is installing this update.`), versionLine, {});
       else dismissAppToastByDedupeKey(UPDATE_TOAST);
       return;
     }
     patch({ phase: "downloading", progress: 0 });
     // Closing a running update's toast only hides it; the update carries on.
-    const showDownloading = (detail: string, options: AppToastOptions) => showUpdateToast("info", i18n._(msg`Downloading update…`), detail, options);
+    const showDownloading = (detail: string, options: AppToastOptions) => notify("info", i18n._(msg`Downloading update…`), detail, options);
     showDownloading(versionLine, { timeoutMs: 0, progress: "indeterminate" });
     const retries = new AbortController();
     installRetriesRef.current = retries;
@@ -373,7 +392,7 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
         }
       } else if (event.event === "Finished") {
         patch({ phase: "installing", progress: 1 });
-        showUpdateToast("info", i18n._(msg`Installing…`), versionLine, { timeoutMs: 0, progress: "indeterminate" });
+        notify("info", i18n._(msg`Installing…`), versionLine, { timeoutMs: 0, progress: "indeterminate" });
       }
     };
     const attempt = () => {
@@ -390,6 +409,14 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
       installingRef.current = false;
       installFailedRef.current = true;
       void report.then((event) => event?.finish({ outcome: retries.signal.aborted ? "cancelled" : "error", attempts, bytes: received, reason }));
+      if (versionIsHeld()) {
+        pendingRef.current = null;
+        installFailedRef.current = false;
+        installedRef.current = false;
+        patch(IDLE);
+        dismissAppToastByDedupeKey(UPDATE_TOAST);
+        return;
+      }
       fail("install", reason, await loadRecovery().then(
         (recovery) => recovery.installFailureToast(reason, version, () => void installUpdate(true)),
         () => ({ detail: toMessage(reason), options: { timeoutMs: 0 } }),
@@ -398,7 +425,7 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
     }
     void report.then((event) => event?.finish({ outcome: "success", attempts, bytes: received }));
     await installed();
-  }, [fail, modeRef, patch, restart]);
+  }, [fail, modeRef, versionIsHeld, notify, patch, restart]);
 
   const install = useCallback(() => installUpdate(true), [installUpdate]);
 
@@ -410,8 +437,28 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
     }
   }, [installUpdate]);
 
+  useEffect(() => {
+    if (mode === "never") {
+      checkRetriesRef.current?.abort();
+      installRetriesRef.current?.abort();
+      if (!installingRef.current) {
+        if (pendingRef.current) discardUpdate(pendingRef.current);
+        pendingRef.current = null;
+        installFailedRef.current = false;
+        installedRef.current = false;
+        patch(IDLE);
+      }
+      dismissAppToastByDedupeKey(UPDATE_TOAST);
+    } else if (installedRef.current && pendingRef.current) {
+      const version = pendingRef.current.version;
+      patch({ phase: "ready" });
+      showRestartOffer(version, () => void restart());
+    }
+  }, [mode, patch, restart]);
+
   /** Offer the held update with Update now. */
   const showOffer = useCallback((version: string) => {
+    if (versionIsHeld()) return;
     patch({ phase: "available", version, error: null, errorKind: null });
     // The title and Update now say all there is: no detail line.
     showUpdateToast("info", i18n._(msg`New version ${version}`), "", {
@@ -420,11 +467,11 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
       primaryAction: { label: i18n._(msg`Update now`), onClick: () => void install(), keepOpen: true },
       onDismiss: dismiss,
     });
-  }, [dismiss, install, patch]);
+  }, [dismiss, install, patch, versionIsHeld]);
 
   /** `check`, which from the menu (`announce`) also says when nothing is new or the check failed. */
   const runCheck = useCallback(async (silent: boolean, announce: boolean) => {
-    if (!updatesItself() || installingRef.current || installedRef.current) return;
+    if (!updatesItself() || versionIsHeld() || installingRef.current || installedRef.current) return;
     const retries = new AbortController();
     checkRetriesRef.current = retries;
     try {
@@ -434,6 +481,11 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
       const update = (await checkForUpdate().catch(async (first: unknown) => (
         (await loadRecovery()).retryTransient(first, checkForUpdate, { signal: retries.signal })
       ))) as TauriUpdate | null;
+      if (versionIsHeld()) {
+        if (isNewRelease(update)) discardUpdate(update);
+        patch(IDLE);
+        return;
+      }
       if (installingRef.current || installedRef.current) return;
       // An offer still waiting is not made twice for the same release, but a
       // newer one replaces it: releases can land hours apart, and the offer
@@ -465,11 +517,11 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
       // stay quiet unless someone asked. An update held after a failed install
       // is still on offer, whatever this check ran into.
       const held = pendingRef.current;
-      if (silent || installingRef.current || installedRef.current) return;
+      if (silent || versionIsHeld() || installingRef.current || installedRef.current) return;
       if (held) showOffer(held.version);
       else fail("check", reason, announce ? { detail: toMessage(reason), options: {} } : undefined);
     }
-  }, [fail, installUpdate, modeRef, patch, showOffer]);
+  }, [fail, installUpdate, modeRef, versionIsHeld, patch, showOffer]);
 
   const check = useCallback((silent = true) => runCheck(silent, false), [runCheck]);
 
@@ -478,18 +530,19 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
    * then reads Restart to Update…), offer a held one again, or check.
    */
   const checkFromMenu = useCallback(async () => {
+    if (versionIsHeld()) return;
     if (installedRef.current) return restart();
     if (installingRef.current) return;
     const held = pendingRef.current;
     if (held) showOffer(held.version);
     else await runCheck(false, true);
-  }, [restart, runCheck, showOffer]);
+  }, [versionIsHeld, restart, runCheck, showOffer]);
   useEffect(() => subscribeTauriEvent<string>(
     (handler) => listenInThisWindow(CHECK_MENU_EVENT, handler),
     () => void checkFromMenu(),
   ), [checkFromMenu]);
   const readyToRestart = state.phase === "ready";
-  useEffect(() => setNativeUpdateMenu(updatesItself() ? (readyToRestart ? "restart" : "check") : null), [readyToRestart]);
+  useEffect(() => setNativeUpdateMenu(updatesItself() && mode !== "never" ? (readyToRestart ? "restart" : "check") : null), [mode, readyToRestart]);
   // Retries waiting when this provider goes stop with it.
   useEffect(() => () => {
     checkRetriesRef.current?.abort();
@@ -497,11 +550,11 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
   }, []);
 
   useEffect(() => {
-    if (!autoCheck) return;
+    if (!autoCheck || !checksEnabled) return;
     void check(true);
     const timer = window.setInterval(() => void check(true), intervalMs);
     return () => window.clearInterval(timer);
-  }, [autoCheck, check, intervalMs]);
+  }, [autoCheck, check, checksEnabled, intervalMs]);
 
   const restartNow = useCallback(() => restart(), [restart]);
 
@@ -511,14 +564,15 @@ function useAppUpdater(intervalMs = DEFAULT_CHECK_INTERVAL_MS, autoCheck = true)
    * which offers it anew.
    */
   const updateNow = useCallback(async () => {
+    if (versionIsHeld()) return;
     if (installedRef.current) return restart();
     if (pendingRef.current) return installUpdate(true);
     await runCheck(false, true);
-  }, [installUpdate, restart, runCheck]);
+  }, [installUpdate, versionIsHeld, restart, runCheck]);
   // `version` outlives a dismissed offer, so a later failure still says a newer
   // release exists. Not cleared on unmount: the crash page outlives this provider.
   const { phase, version: latest } = state;
-  useEffect(() => publishKnownUpdate(latest ? { running: RUNNING_VERSION, latest, phase, updateNow } : null), [latest, phase, updateNow]);
+  useEffect(() => publishKnownUpdate(mode !== "never" && latest ? { running: RUNNING_VERSION, latest, phase, updateNow } : null), [latest, mode, phase, updateNow]);
 
   return { ...state, mode, setMode, check, install, restart: restartNow, dismiss };
 }

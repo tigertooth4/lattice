@@ -222,6 +222,17 @@ describe("a check that fails", () => {
 });
 
 describe("Lattice ▸ Check for Updates…", () => {
+  it("is hidden and does nothing while the version is held", async () => {
+    localStorage.setItem("lattice.update.mode.v1", "never");
+    renderUpdater();
+
+    expect(setNativeUpdateMenu).toHaveBeenLastCalledWith(null);
+    await chooseFromMenu("check-for-updates");
+
+    expect(tauri.check).not.toHaveBeenCalled();
+    expect(toast()).toBeNull();
+  });
+
   it("checks and says when Lattice is up to date", async () => {
     renderUpdater();
     await chooseFromMenu("check-for-updates");

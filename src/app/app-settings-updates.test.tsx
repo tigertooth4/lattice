@@ -55,6 +55,11 @@ it.each([["macOS", MACOS], ["Android", ANDROID]])("on %s, offers the update mode
   expect(screen.queryByRole("button", { name: "GitHub Releases" })).not.toBeInTheDocument();
 });
 
+it("offers to keep the current version without update reminders", async () => {
+  await openAppUpdates(MACOS);
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "Automatic updates" }), { key: "ArrowDown" });
+  expect(await screen.findByRole("option", { name: "Keep this version and don’t remind me" })).toBeInTheDocument();
+});
 
 it("on Windows, links to official releases without enabling the macOS updater", async () => {
   await openAppUpdates("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36");

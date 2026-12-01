@@ -401,6 +401,7 @@ function EditorSettingsPane({ projectWordDraft, setProjectWordDraft, ...props }:
   const { t } = useLingui();
   const updater = useUpdater();
   const updateStatus = useUpdateStatus(updater);
+  const updatesPaused = updater.mode === "never";
   const projectSpellingWords = props.project?.manifest.spellingWords ?? [];
   const updateBusy = ["checking", "downloading", "installing", "restarting"].includes(updater.phase);
   const addProjectSpellingWord = (event: FormEvent<HTMLFormElement>) => {
@@ -555,16 +556,16 @@ function EditorSettingsPane({ projectWordDraft, setProjectWordDraft, ...props }:
             <SelectRow
               data-setting="auto-updates"
               label={t`Automatic updates`}
-              description={updateStatus.detail}
+              description={updatesPaused ? undefined : updateStatus.detail}
               value={updater.mode}
-              options={{ manual: t`Notify me`, auto: t`Install automatically` }}
+              options={{ manual: t`Notify me`, auto: t`Install automatically`, never: t`Keep this version and don’t remind me` }}
               onChange={updater.setMode}
             />
-            <SettingsRow data-setting="version" label={t`Version`} description={updateStatus.title}>
-              {updater.phase === "ready" ? (
+            <SettingsRow data-setting="version" label={t`Version`} description={updatesPaused ? undefined : updateStatus.title}>
+              {!updatesPaused && updater.phase === "ready" ? (
                 <Button size="compact" onClick={() => void updater.restart()}>{t`Restart now`}</Button>
               ) : (
-                <ReloadButton size="compact" busy={updateBusy} disabled={updateBusy} onClick={() => void updater.check(false)}>
+                <ReloadButton size="compact" busy={updateBusy} disabled={updateBusy || updatesPaused} onClick={() => void updater.check(false)}>
                   {updater.phase === "checking" ? t`Checking…` : t`Check for updates`}
                 </ReloadButton>
               )}

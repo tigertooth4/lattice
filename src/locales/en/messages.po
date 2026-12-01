@@ -8887,6 +8887,10 @@ msgstr "Keep theirs"
 msgid "Keep this computer's version"
 msgstr "Keep this computer's version"
 
+#: src/settings/settings-dialog.tsx
+msgid "Keep this version and don’t remind me"
+msgstr "Keep this version and don’t remind me"
+
 #: src/history/conflict-resolver.tsx
 msgid "Keeping both"
 msgstr "Keeping both"

@@ -8887,6 +8887,10 @@ msgstr "保留对方的"
 msgid "Keep this computer's version"
 msgstr "用本机的"
 
+#: src/settings/settings-dialog.tsx
+msgid "Keep this version and don’t remind me"
+msgstr "保持现有版本，并且不提醒更新"
+
 #: src/history/conflict-resolver.tsx
 msgid "Keeping both"
 msgstr "两边都留"

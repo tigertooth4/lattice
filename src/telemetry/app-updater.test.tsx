@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import { addAppLog, clearAppLogs } from "./app-log-store";
 import { UpdaterProvider, useUpdater, type DownloadEvent, type UpdaterApi } from "./app-updater";
 import { ToastStack } from "./toast-stack";
+import { getKnownUpdate } from "./outdated-version";
 
 /**
  * The updater reaches Tauri through `import()` at call time, so the seam the
@@ -62,13 +63,16 @@ type FakeUpdate = {
   version: string;
   currentVersion: string;
   rid: number;
+  close: Mock<() => Promise<void>>;
   downloadAndInstall: Mock<(onEvent?: (event: DownloadEvent) => void) => Promise<void>>;
 };
 
 /** Make the next check resolve with an update (newer than current by default). */
 function offerUpdate(overrides?: Partial<Omit<FakeUpdate, "rid">>): FakeUpdate {
   const update = {
-    version: "0.1.230", currentVersion: "0.1.229", rid: offered.size + 1, downloadAndInstall: vi.fn(async () => undefined), ...overrides,
+    version: "0.1.230", currentVersion: "0.1.229", rid: offered.size + 1,
+    close: vi.fn(async () => undefined),
+    downloadAndInstall: vi.fn(async () => undefined), ...overrides,
   };
   offered.set(update.rid, update);
   plugins.check.mockResolvedValue(update);
@@ -281,6 +285,20 @@ describe("useUpdater / check", () => {
     await waitFor(() => expect(plugins.check.mock.calls.length).toBeGreaterThan(1));
     expect(result.current.phase).toBe("idle");
   });
+
+  it("never checks or notifies while the version is held", async () => {
+    localStorage.setItem(MODE_KEY, "never");
+    offerUpdate();
+    const result = renderUpdater({ autoCheck: true, intervalMs: 10 });
+
+    await run(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    await run(() => result.current.check(false));
+
+    expect(plugins.check).not.toHaveBeenCalled();
+    expect(result.current.phase).toBe("idle");
+    expect(getKnownUpdate()).toBeNull();
+    expect(addAppLog).not.toHaveBeenCalled();
+  });
 });
 
 describe("useUpdater on Linux", () => {
@@ -407,12 +425,12 @@ describe("useUpdater / install", () => {
 });
 
 describe("useUpdater / mode", () => {
-  it.each([["auto", "auto"], ["yes-please", "manual"]])("starts from stored preference %s, then persists each choice", (stored, mode) => {
+  it.each([["auto", "auto"], ["never", "never"], ["yes-please", "manual"]])("starts from stored preference %s, then persists each choice", (stored, mode) => {
     localStorage.setItem(MODE_KEY, stored);
     const result = renderUpdater();
     expect(result.current.mode).toBe(mode);
 
-    for (const next of ["auto", "manual"] as const) {
+    for (const next of ["never", "auto", "manual"] as const) {
       act(() => result.current.setMode(next));
       expect(localStorage.getItem(MODE_KEY)).toBe(next);
       expect(result.current.mode).toBe(next);
@@ -482,6 +500,21 @@ describe("useUpdater / mode", () => {
     const update = offerUpdate();
     await run(() => result.current.check());
     await waitFor(() => expect(result.current.phase).toBe("available"));
+    expect(update.downloadAndInstall).not.toHaveBeenCalled();
+  });
+
+  it("puts away an offered update and its reminders when the version is held", async () => {
+    const update = offerUpdate({ version: "99.0.0" });
+    const result = await renderChecked();
+    expect(result.current.phase).toBe("available");
+    expect(getKnownUpdate()).toMatchObject({ latest: "99.0.0" });
+
+    act(() => result.current.setMode("never"));
+
+    await waitFor(() => expect(result.current.phase).toBe("idle"));
+    expect(result.current.version).toBeNull();
+    expect(update.close).toHaveBeenCalledOnce();
+    expect(getKnownUpdate()).toBeNull();
     expect(update.downloadAndInstall).not.toHaveBeenCalled();
   });
 
