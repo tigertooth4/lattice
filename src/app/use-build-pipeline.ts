@@ -215,9 +215,9 @@ export function useBuildPipeline({
       && projectRef.current?.root === buildScope.projectRoot);
     let shouldPlayCompletionSound = options?.sound === true;
     // Only explicit UI builds opt into sound (even when audio is muted).
-    // Background failures must not steal the caret while an edit is unfinished.
-    let shouldNavigateToError = options?.sound === true;
-    let bringForward = shouldNavigateToError || options?.bringForward === true;
+    // A failed build leaves the caret where the writer left it: the
+    // diagnostics panel lists the problems, and picking one (or F8) jumps.
+    let bringForward = options?.sound === true || options?.bringForward === true;
     let shouldConsumeAgentAssociations = options?.consumeAgentAssociations === true;
     let completionSound: "success" | "error" | null = null;
     // Nothing is queued while no build runs (`force` is only set behind the lock), so this clears flags alone.
@@ -232,7 +232,6 @@ export function useBuildPipeline({
         trace = logAction(t`Build`, t`Build`, queue.force ? t`clean rebuild` : t`queued`, BUILD_OPERATION);
         currentForce = queue.force;
         shouldPlayCompletionSound ||= queue.sound;
-        shouldNavigateToError = queue.sound;
         bringForward = queue.sound || queue.bringForward;
         shouldConsumeAgentAssociations = queue.consumeAgentAssociations;
         cleanFirst = queue.clean;
@@ -370,10 +369,6 @@ export function useBuildPipeline({
             ?? result.diagnostics.find((item) => item.level === "error")
             ?? result.diagnostics[0]
             ?? null;
-          const navigationError = result.diagnostics.find((item) => (
-            item.level === "error" && Boolean(item.file || item.line)
-          )) ?? firstError;
-          if (shouldNavigateToError && navigationError) void openDiagnosticRef.current(navigationError);
           trace.fail(t`LaTeX compilation failed.`, {
             detail: firstError?.message ?? "",
             copyText: [result.log, ...result.diagnostics.map((item) => item.message)].join("\n"),
@@ -425,7 +420,7 @@ export function useBuildPipeline({
       }
     }
   }, [
-    activeFileRef, buildingRef, livePreview, onMissingTex, openDiagnosticRef, previewGenerationRef, progress, projectGenerationRef, projectRef,
+    activeFileRef, buildingRef, livePreview, onMissingTex, previewGenerationRef, progress, projectGenerationRef, projectRef,
     quietBuilds, quietRef, reportCompiles, savedSourceRef, setBuilding, setProject, setQuiet, showPreview, sourceRef, stallHold, t,
     takePendingCompiles, watchedBuilds, abortBuild,
   ]);

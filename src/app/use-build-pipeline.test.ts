@@ -415,6 +415,19 @@ describe("which builds bring the PDF tabs forward", () => {
     expect(openDiagnostic).not.toHaveBeenCalled();
   });
 
+  // The Build sound brings the PDF forward, not the caret: a failure lists its
+  // problems in the panel and leaves the writer where they were typing.
+  it("does not jump to an error even for a build the writer started with its sound", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:pdf");
+    const openDiagnostic = vi.fn(async () => {});
+    const view = renderPipeline(async () => result({
+      hasPdf: true, success: false, diagnostics: [{ level: "error", message: "Undefined control sequence.", file: "main.tex", line: 3 }],
+    }), { openDiagnostic });
+    await act(() => view.result.current.runBuild(false, { requested: true, immediatePreview: true, sound: true }));
+    expect(view.result.current.shownPdf).toEqual({ document: "main.tex", requested: true });
+    expect(openDiagnostic).not.toHaveBeenCalled();
+  });
+
   it("does not carry a press of Build over to the automatic pass queued behind it", async () => {
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:pdf");
     const passes: Array<(value: BuildResult) => void> = [];
