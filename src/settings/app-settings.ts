@@ -505,6 +505,8 @@ export type AppearanceSettings = {
   editorSpellcheck: boolean;
   /** Completion, hover, signatures, errors and go to definition in `.py` files, from a language server. */
   pythonCodeHelp: boolean;
+  /** Whether typing a `\begin{…}` and Enter adds its `\end{…}` and body line (`latex-environment-autoclose.ts`). */
+  autoCloseEnvironments: boolean;
   interfaceSounds: boolean;
   /** The window corner or edge the notification stack stands in. */
   toastPosition: ToastPosition;
@@ -579,6 +581,7 @@ export function loadAppearance(): AppearanceSettings {
     editorKeymap: "default",
     editorSpellcheck: true,
     pythonCodeHelp: true,
+    autoCloseEnvironments: true,
     interfaceSounds: true,
     // Clear of the PDF toolbar and the build's diagnostics card, which share
     // the top right. A position the writer stored is kept.
@@ -621,6 +624,7 @@ export function loadAppearance(): AppearanceSettings {
       editorSpellcheck: value?.editorSpellcheck !== false,
       // On unless the writer turned it off, as spell checking is.
       pythonCodeHelp: value?.pythonCodeHelp !== false,
+      autoCloseEnvironments: value?.autoCloseEnvironments !== false,
       interfaceSounds: value?.interfaceSounds !== false,
       toastPosition: oneOf(value?.toastPosition, TOAST_POSITIONS, defaults.toastPosition),
       hiddenTitlebarTools: Array.isArray(value?.hiddenTitlebarTools)

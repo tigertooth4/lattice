@@ -98,6 +98,8 @@ type CanvasPreferences = Readonly<{
   editorSpellcheck: boolean;
   /** Python code help in `.py` files; on unless the writer turned it off. */
   pythonCodeHelp?: boolean;
+  /** Whether the LaTeX editor closes a `\begin{…}` with Enter (`latex-environment-autoclose.ts`). */
+  autoCloseEnvironments: boolean;
   spellingWords: string[];
   onAddSpellingWord: (word: string) => boolean | Promise<boolean>;
   /** What the project's grammar check ignores, and the action that adds to it. */

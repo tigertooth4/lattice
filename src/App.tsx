@@ -708,6 +708,7 @@ function App({ surfaces }: { surfaces: AppSurfaces }) {
     surfaces, project, projectState, documents, settledSource: settledCanvasSource, workspaceIndex,
     preferences: {
       locale: appLocale, theme, ...editorPreferencesOf(appearance),
+      autoCloseEnvironments: appearance.autoCloseEnvironments,
       onAddSpellingWord: addProjectSpellingWord, interactivePreviewsEnabled: postStartupInteraction,
     },
     library, latex, texlabDiagnostics, referenceImport, referenceImages, sourceNavigation, setSearchDialog, tree, overleaf, paperActions,
