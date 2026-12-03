@@ -245,7 +245,7 @@ describe("documents and editors", () => {
 
   it.each(["metaKey", "ctrlKey"] as const)("runs each ⌘/Ctrl+O shortcut once (%s)", async (modifier) => {
     // Regression: a second window listener matched O whatever the Shift key,
-    // so Go to symbol (⌘⇧O) also opened the project picker.
+    // so Go to symbol (⌘⇧O) also opened the file picker.
     const { open } = await import("@tauri-apps/plugin-dialog");
     renderApp(projectCommands(projectSnapshot({ files: fileNodes("main.tex") })));
     await waitForSelectedTab("main.tex");
@@ -256,7 +256,9 @@ describe("documents and editors", () => {
 
     fireEvent.keyDown(window, { key: "o", [modifier]: true });
     await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
-    expect(open).toHaveBeenCalledWith(expect.objectContaining({ directory: true }));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({
+      filters: [expect.objectContaining({ extensions: ["tex"] })],
+    }));
 
     // A key the focused surface already handled, or one an IME is composing, is not the app's.
     const handled = new KeyboardEvent("keydown", { key: "o", [modifier]: true, cancelable: true });

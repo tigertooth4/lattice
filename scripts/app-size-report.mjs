@@ -266,7 +266,11 @@ export async function createAppSizeReport(workspace = process.cwd()) {
 // Raised by 1 KB for format-on-save's line width and indent settings: their two
 // fields, hooks, English/Chinese labels and search entries brought the local
 // build to 1,477,413 bytes, 514 over; ~500 bytes remain for release drift.
-const EAGER_JS_BUDGET_BYTES = Math.floor(1.4 * 1024 * 1024) + 8_381 + 2_048 + 1_024;
+// Raised by 6 KB for the project panel (several projects open side by side,
+// folders linked beside one, files removed without deleting them): the tree,
+// its root helpers and the linked-folder hooks are eager, and the local build
+// now measures 1,483,469 bytes, 4,010 over; ~2 KB remain for release drift.
+const EAGER_JS_BUDGET_BYTES = Math.floor(1.4 * 1024 * 1024) + 8_381 + 2_048 + 1_024 + 6_144;
 const ROLLDOWN_RUNTIME_BUDGET_BYTES = 4 * 1024;
 const CLAUDE_PATH_LAUNCHER_BUDGET_BYTES = 4 * 1024;
 // The Windows launcher is a compiled program (prepare-synara-sidecar.mjs), a
