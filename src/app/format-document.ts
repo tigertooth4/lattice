@@ -5,6 +5,7 @@
  */
 import { msg } from "@lingui/core/macro";
 import { formatLatexDocument } from "../build/texlab-language";
+import { readFormatOptions } from "../settings/use-format-options";
 import { i18n } from "../i18n";
 import { logAction } from "../telemetry/app-notify";
 import { showError, showWarning } from "./notify";
@@ -24,7 +25,7 @@ export async function formatDocument({ path, text, replace }: FormatTarget) {
   }
   const trace = logAction(source, i18n._(msg`Format document`), path);
   try {
-    const formatted = await formatLatexDocument(path, text);
+    const formatted = await formatLatexDocument(path, text, readFormatOptions());
     if (formatted === text) {
       trace.ok(i18n._(msg`Document is already formatted.`));
       return;

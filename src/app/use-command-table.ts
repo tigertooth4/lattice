@@ -181,7 +181,7 @@ export function useCommandTable({
   // ⌘S saves, then builds what it saved; on a Paper there is nothing to build.
   const saveCommand: AppCommand = {
     id: "save", when: inProject, label: t`Save and build`, group: "build", ...SAVE_KEY, palette: false,
-    run: () => void save().then((saved) => {
+    run: () => void save({ reformat: true }).then((saved) => {
       if (!saved) return;
       void overleaf.flushDeferredWholeFileSync();
       if (!activePaper) void compileAndShowPdf();

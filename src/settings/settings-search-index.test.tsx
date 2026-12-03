@@ -113,6 +113,14 @@ describe("settings search", () => {
     }
   });
 
+  it("finds the formatting wrap and indent settings", async () => {
+    expect(search("line width")).toEqual(["format-line-width"]);
+    expect(search("indentation")).toEqual(["format-on-save", "format-indent-width"]);
+    await act(() => activateAppLocale("zh-CN"));
+    expect(search("行宽")).toEqual(["format-line-width"]);
+    expect(search("缩进宽度")).toEqual(["format-indent-width"]);
+  });
+
   it("finds Your name by the name its comments are signed with", () => {
     expect(search("lovelace", true, "Ada Lovelace")).toEqual(["author-name"]);
   });

@@ -259,7 +259,10 @@ export async function createAppSizeReport(workspace = process.cwd()) {
 // Raised by 1 KB for the hold-this-version update mode: its third setting, the
 // guards around checks and notices, and the English/Chinese label brought the
 // local build to 1,476,165 bytes, 290 over; ~700 bytes remain for release drift.
-const EAGER_JS_BUDGET_BYTES = Math.floor(1.4 * 1024 * 1024) + 7_357 + 2_048 + 1_024;
+// Raised by 1 KB for format-on-save's line width and indent settings: their two
+// fields, hooks, English/Chinese labels and search entries brought the local
+// build to 1,477,413 bytes, 514 over; ~500 bytes remain for release drift.
+const EAGER_JS_BUDGET_BYTES = Math.floor(1.4 * 1024 * 1024) + 7_357 + 2_048 + 1_024 + 1_024;
 // A perf-lab build (VITE_PERF_LAB=1, scripts/perf-lab.mjs) compiles in the
 // lab's hooks (~0.3 KB eager on 2026-11-04). They never ship, so they must not
 // spend the release budget: a release at its limit would fail every lab build.

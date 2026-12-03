@@ -350,13 +350,22 @@ pub async fn harper_rules() -> Result<Vec<harper::HarperRuleOut>, String> {
     run_blocking("harper_rules", || Ok(harper::rules())).await
 }
 
+/// `line_width`: the column text wraps at (0 wraps nothing). `indent_width`:
+/// spaces per nesting level.
 #[tauri::command]
 pub async fn format_latex(
     state: State<'_, AppState>, window: Window, path: String, text: String,
+    line_width: Option<u32>, indent_width: Option<u32>,
 ) -> Result<String, String> {
     let root = current_root(&state, &window)?;
-    run_blocking("Document formatting", move || format_latex::format_document(&root, &path, &text))
-        .await
+    let options = format_latex::FormatOptions {
+        line_width: line_width.unwrap_or(0),
+        indent_width: indent_width.unwrap_or(2),
+    };
+    run_blocking("Document formatting", move || {
+        format_latex::format_document(&root, &path, &text, options)
+    })
+    .await
 }
 
 /// Run a request on `root`'s LaTeX language server. Not through `run_blocking`:

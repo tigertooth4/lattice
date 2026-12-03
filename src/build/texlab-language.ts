@@ -168,6 +168,13 @@ export async function resolveTexlabDefinition(path: string, text: string, line: 
   return quietly(() => invoke<TexlabLocation | null>("texlab_definition", { path, text, line, character }));
 }
 
-export async function formatLatexDocument(path: string, text: string): Promise<string> {
-  return invoke<string>("format_latex", { path, text });
+export type FormatOptions = {
+  /** The column text wraps at; 0 wraps nothing. */
+  lineWidth: number;
+  /** Spaces per nesting level. */
+  indentWidth: number;
+};
+
+export async function formatLatexDocument(path: string, text: string, options: FormatOptions): Promise<string> {
+  return invoke<string>("format_latex", { path, text, ...options });
 }

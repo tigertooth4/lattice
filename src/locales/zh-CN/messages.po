@@ -3121,6 +3121,11 @@ msgstr "值中的花括号必须成对。"
 msgid "Bracketed matrix"
 msgstr "带方括号的矩阵"
 
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Break formatted text past this many characters. 0 leaves long lines alone."
+msgstr "格式化时，超过该字符数的文本将换行。设为 0 则保持长行不变。"
+
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Breve accent example"
 msgstr "短音符示例"
@@ -8245,6 +8250,11 @@ msgstr "年份加一"
 msgid "Indent or outdent"
 msgstr "调整缩进"
 
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Indent width"
+msgstr "缩进宽度"
+
 #: src/editor/markdown/engine/chrome/slash-items.ts
 msgid "Indented blockquote for citations."
 msgstr "引用他人原话"
@@ -9552,6 +9562,11 @@ msgstr "行号可能会压在正文上：你的 TeX 中的 lineno 是 5.7 版，
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Line under an expression"
 msgstr "表达式下方加横线"
+
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Line width"
+msgstr "行宽"
 
 #: src/editor/latex/latex-selection-toolbar.tsx
 #: src/editor/markdown/engine/chrome/slash-items.ts
@@ -15902,6 +15917,11 @@ msgstr "右下箭头"
 #: src/editor/latex/latex-vocabulary.ts
 msgid "South-west arrow"
 msgstr "左下箭头"
+
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Spaces each level of LaTeX is indented by."
+msgstr "LaTeX 每一级缩进使用的空格数。"
 
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Spade suit"

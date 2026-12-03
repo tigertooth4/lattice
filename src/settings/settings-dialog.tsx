@@ -39,6 +39,7 @@ import { ModelEndpointSettings } from "./model-endpoint-settings";
 import { SelectRow } from "./settings-controls";
 import { GrammarSettingsGroup } from "./grammar-settings";
 import { SpellingLanguagesRow } from "./spelling-languages-row";
+import { FORMAT_INDENT_WIDTH_RANGE, FORMAT_LINE_WIDTH_RANGE } from "./use-format-options";
 import type { GrammarIgnores } from "../editor/harper-spellcheck";
 import type { WindowBacking } from "./use-appearance";
 import { SettingsSearch } from "./settings-search";
@@ -87,6 +88,10 @@ export type SettingsDialogProps = DoctorSettingsProps & {
   setBuildPreferences: (preferences: BuildPreferences) => void;
   formatOnSave: boolean;
   setFormatOnSave: (enabled: boolean) => void;
+  formatLineWidth: number;
+  setFormatLineWidth: (width: number) => void;
+  formatIndentWidth: number;
+  setFormatIndentWidth: (width: number) => void;
   hasProject: boolean;
   project: ProjectSnapshot | null;
   onUpdateManifest: (patch: {
@@ -394,6 +399,37 @@ function useUpdateStatus(updater: UpdaterApi): { title: string | undefined; deta
   };
 }
 
+/** A whole-number setting, typed freely and clamped to `range` once the field is left. */
+function NumberSettingField({ label, value, range, onChange }: {
+  label: string;
+  value: number;
+  range: readonly [number, number];
+  onChange: (value: number) => void;
+}) {
+  // Null follows the setting again; typing edits only this window's draft.
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    const parsed = Number.parseInt(draft ?? String(value), 10);
+    setDraft(null);
+    if (!Number.isFinite(parsed)) return;
+    const next = Math.min(range[1], Math.max(range[0], parsed));
+    if (next !== value) onChange(next);
+  };
+  return (
+    <Input
+      aria-label={label}
+      type="number"
+      inputMode="numeric"
+      min={range[0]}
+      max={range[1]}
+      value={draft ?? String(value)}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => { if (event.key === "Enter") commit(); }}
+    />
+  );
+}
+
 function EditorSettingsPane({ projectWordDraft, setProjectWordDraft, ...props }: SettingsDialogProps & {
   projectWordDraft: string;
   setProjectWordDraft: (draft: string) => void;
@@ -452,6 +488,30 @@ function EditorSettingsPane({ projectWordDraft, setProjectWordDraft, ...props }:
           checked={props.formatOnSave}
           onChange={props.setFormatOnSave}
         />
+        <SettingsRow
+          data-setting="format-line-width"
+          label={t`Line width`}
+          description={t`Break formatted text past this many characters. 0 leaves long lines alone.`}
+        >
+          <NumberSettingField
+            label={t`Line width`}
+            value={props.formatLineWidth}
+            range={FORMAT_LINE_WIDTH_RANGE}
+            onChange={props.setFormatLineWidth}
+          />
+        </SettingsRow>
+        <SettingsRow
+          data-setting="format-indent-width"
+          label={t`Indent width`}
+          description={t`Spaces each level of LaTeX is indented by.`}
+        >
+          <NumberSettingField
+            label={t`Indent width`}
+            value={props.formatIndentWidth}
+            range={FORMAT_INDENT_WIDTH_RANGE}
+            onChange={props.setFormatIndentWidth}
+          />
+        </SettingsRow>
         <SpellingLanguagesRow />
         <SettingsRow
           className="settings-project-dictionary-row"

@@ -27,7 +27,28 @@ sub my_home { return defined $ENV{HOME} ? $ENV{HOME} : ( getpwuid($<) )[7]; }
 1;
 ";
 
-pub fn format_document(root: &Path, relative_path: &str, text: &str) -> Result<String, String> {
+/// The settings' bounds (the dialog offers the same), so a bad value cannot
+/// make latexindent emit lines no one can use.
+const MAX_LINE_WIDTH: u32 = 500;
+const MAX_INDENT_WIDTH: u32 = 16;
+
+/// How latexindent shapes the source: the column text wraps at (0 wraps
+/// nothing) and the spaces each nesting level is indented.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FormatOptions {
+    pub line_width: u32,
+    pub indent_width: u32,
+}
+
+impl Default for FormatOptions {
+    fn default() -> Self {
+        Self { line_width: 0, indent_width: 2 }
+    }
+}
+
+pub fn format_document(
+    root: &Path, relative_path: &str, text: &str, options: FormatOptions,
+) -> Result<String, String> {
     // Validate the input before checking tooling, so an unsupported path always
     // reports the same reason whether or not latexindent happens to be installed.
     let relative = relative_path.trim().replace('\\', "/");
@@ -42,7 +63,7 @@ pub fn format_document(root: &Path, relative_path: &str, text: &str) -> Result<S
     let _ = project::safe_path(root, &relative)?;
     let mut child = latexindent()?
         .current_dir(root)
-        .args([if cfg!(windows) { "-g=NUL" } else { "-g=/dev/null" }, "-"])
+        .args(latexindent_args(options))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -61,6 +82,26 @@ pub fn format_document(root: &Path, relative_path: &str, text: &str) -> Result<S
         return Err(commands::stderr_or(&output, "latexindent failed."));
     }
     String::from_utf8(output.stdout).map_err(|error| format!("Invalid latexindent output: {error}"))
+}
+
+/// latexindent's arguments for `options`: the YAML override carries the
+/// indent and wrap settings (the keys of defaultSettings.yaml, as `-y` takes
+/// them), and wrapping only happens with `-m`. The trailing `-` formats stdin.
+/// defaultSettings.yaml marks `document` as needing no indentation, so without
+/// the override the indent setting would only move nested environments and a
+/// file holding no environments would come back unchanged.
+fn latexindent_args(options: FormatOptions) -> Vec<String> {
+    let indent = " ".repeat(options.indent_width.min(MAX_INDENT_WIDTH) as usize);
+    let line_width = options.line_width.min(MAX_LINE_WIDTH);
+    let mut args = vec![if cfg!(windows) { "-g=NUL" } else { "-g=/dev/null" }.to_string()];
+    let mut yaml = format!("defaultIndent:'{indent}',noAdditionalIndent:document:0");
+    if line_width > 0 {
+        args.push("-m".to_string());
+        yaml.push_str(&format!(",modifyLineBreaks:textWrapOptions:columns:{line_width}"));
+    }
+    args.push(format!("-y={yaml}"));
+    args.push("-".to_string());
+    args
 }
 
 /// What to do without latexindent: add it to the TeX distribution that is
@@ -119,8 +160,43 @@ mod tests {
     #[test]
     fn rejects_non_tex_paths() {
         let root = crate::test_support::TempDir::new("format");
-        let error = format_document(&root, "notes.md", "hello").unwrap_err();
+        let error =
+            format_document(&root, "notes.md", "hello", FormatOptions::default()).unwrap_err();
         assert!(error.contains("supports"));
+    }
+
+    #[test]
+    fn asks_latexindent_to_wrap_at_the_chosen_width() {
+        let args = latexindent_args(FormatOptions { line_width: 80, indent_width: 2 });
+        assert!(args.iter().any(|arg| arg == "-m"));
+        assert!(args.contains(
+            &"-y=defaultIndent:'  ',noAdditionalIndent:document:0,modifyLineBreaks:textWrapOptions:columns:80".to_string()
+        ));
+        assert_eq!(args.last().unwrap(), "-");
+    }
+
+    #[test]
+    fn wraps_nothing_without_a_line_width() {
+        let args = latexindent_args(FormatOptions { line_width: 0, indent_width: 4 });
+        assert!(!args.iter().any(|arg| arg == "-m"));
+        assert!(args.contains(&"-y=defaultIndent:'    ',noAdditionalIndent:document:0".to_string()));
+    }
+
+    #[test]
+    fn indents_the_document_body_too() {
+        // defaultSettings.yaml exempts `document`; the override makes the indent setting visible everywhere.
+        let args = latexindent_args(FormatOptions::default());
+        assert!(args.contains(&"-y=defaultIndent:'  ',noAdditionalIndent:document:0".to_string()));
+    }
+
+    #[test]
+    fn clamps_settings_to_the_dialog_bounds() {
+        let args = latexindent_args(FormatOptions { line_width: 99_999, indent_width: 99 });
+        let expected = format!(
+            "-y=defaultIndent:'{}',noAdditionalIndent:document:0,modifyLineBreaks:textWrapOptions:columns:{MAX_LINE_WIDTH}",
+            " ".repeat(MAX_INDENT_WIDTH as usize)
+        );
+        assert!(args.contains(&expected));
     }
 
     #[test]

@@ -35,7 +35,7 @@ export function useDocumentSave(store: DocumentStore) {
   const [saveRecord, setSaveStatus] = useState<SaveStatus & { root?: string }>(NOTHING_SAVED);
   const saveStatus: SaveStatus = saveRecord.root === projectRoot ? saveRecord : NOTHING_SAVED;
 
-  const saveContents = useCallback(async ({ format = true }: SaveOptions = {}): Promise<boolean> => {
+  const saveContents = useCallback(async ({ format = true, reformat = false }: SaveOptions = {}): Promise<boolean> => {
     const { project: current, paper: openPaper, asset: openAsset, file: activeFile } = renderedRef.current;
     if (!current) return true;
     // The file the write under way is for: a failed save names the document
@@ -51,24 +51,31 @@ export function useDocumentSave(store: DocumentStore) {
         ["blog", paperBlogRef.current, savedPaperBlogRef.current],
       ] as const;
       const writtenPaths: string[] = [];
-      if (!openPaper && !openAsset && primaryPath && primarySource !== primarySavedSource) {
+      const dirty = primaryPath !== null && primarySource !== primarySavedSource;
+      const formatsOnSave = Boolean(format && depsRef.current.formatOnSave && primaryPath?.endsWith(".tex"));
+      // An explicit save formats even a clean buffer, so width and indent
+      // settings changed since the last write can be applied by saving again.
+      if (!openPaper && !openAsset && primaryPath && (dirty || (reformat && formatsOnSave))) {
         // The file left its path while these edits were unsaved. Writing them
         // waits for the writer's choice, offered again here rather than as a
         // failure each autosave repeats, unless they chose to recreate it:
         // then there is no file to merge with (see vanished-file-wait.ts).
-        const vanished = isVanished(vanishedRef.current, current.root, primaryPath) ? vanishedRef.current : null;
+        const vanished = dirty && isVanished(vanishedRef.current, current.root, primaryPath) ? vanishedRef.current : null;
         if (vanished && !vanished.recreate) {
           vanished.announce();
           return false;
         }
         // Only what this save changed: the writer's layout of every other entry stays.
         let content = /\.bib$/i.test(primaryPath) ? formatBibDocument(primarySource, primarySavedSource) : primarySource;
-        if (format && depsRef.current.formatOnSave && primaryPath.endsWith(".tex")) {
+        if (formatsOnSave) {
           const ownsProject = captureProjectScope();
           const intent = intentRef.current;
           try {
             const { formatLatexDocument } = await import("../build/texlab-language");
-            const formatted = await formatLatexDocument(primaryPath, primarySource);
+            const formatted = await formatLatexDocument(primaryPath, primarySource, {
+              lineWidth: depsRef.current.formatLineWidth,
+              indentWidth: depsRef.current.formatIndentWidth,
+            });
             // A slow formatter must not overwrite typing or whichever file is
             // now in front. This save writes its snapshot; newer edits stay dirty.
             if (ownsProject() && intentRef.current === intent && fileRef.current === primaryPath && textRef.current === primarySource && formatted !== primarySource) {
@@ -79,6 +86,8 @@ export function useDocumentSave(store: DocumentStore) {
             notifyWarning(t`Format`, t`Could not format ${primaryPath}; saving without formatting.`, { detail: toMessage(reason) });
           }
         }
+        // A clean buffer the formatter left as it was has nothing to write.
+        if (!dirty && content === primarySource) return true;
         // Format before awaiting disk I/O: subsequent typing must remain a dirty
         // edit, not be replaced by the formatted snapshot when the write returns.
         if (content !== primarySource) setFormattedText(content);

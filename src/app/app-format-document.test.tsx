@@ -7,6 +7,7 @@ import type { InvokeArgs } from "@tauri-apps/api/core";
 import { appHarness } from "./app-test-mount";
 import { documentCanvas } from "./app-test-canvas";
 import { FORMAT_ON_SAVE_KEY } from "../settings/use-format-on-save";
+import { FORMAT_INDENT_WIDTH_KEY, FORMAT_LINE_WIDTH_KEY } from "../settings/use-format-options";
 
 const { renderApp } = appHarness({ documentCanvas });
 
@@ -51,6 +52,19 @@ describe("Format document", () => {
     await formatFromPalette();
     formatter.finish(FORMATTED);
     await waitFor(() => expect(editorText()).toContain("Formatted by latexindent"));
+  });
+
+  it("formats at the configured line width and indent", async () => {
+    localStorage.setItem(FORMAT_LINE_WIDTH_KEY, "100");
+    localStorage.setItem(FORMAT_INDENT_WIDTH_KEY, "4");
+    const formatter = slowFormatter();
+    renderApp(formatter.commands);
+    await openTreeFile("main.tex");
+    await waitFor(() => expect(editorText()).toContain("Unformatted"));
+
+    await formatFromPalette();
+    const [[, args]] = invokeCalls("format_latex");
+    expect(args).toMatchObject({ path: "main.tex", lineWidth: 100, indentWidth: 4 });
   });
 
   it("keeps the caret and selection with their text when formatting", async () => {
@@ -120,6 +134,21 @@ async function openEdited(commands: Commands) {
 }
 
 describe("Format LaTeX on save", () => {
+  it("reformats the file on an explicit save even without edits", async () => {
+    const formatter = slowFormatter();
+    localStorage.setItem(FORMAT_ON_SAVE_KEY, "true");
+    setAutoBuildMode("manual");
+    renderApp(formatter.commands);
+    await openTreeFile("main.tex");
+    await waitFor(() => expect(editorText()).toContain("Unformatted"));
+
+    fireEvent.keyDown(window, { key: "s", metaKey: true });
+    await waitFor(() => expect(invokeCalls("format_latex")).toHaveLength(1));
+    formatter.finish(INDENTED);
+    await waitFor(() => expect(writes()).toEqual([INDENTED]));
+    expect(editorViewAt(".source-editor .cm-editor").state.doc.toString()).toBe(INDENTED);
+  });
+
   it("formats before writing and keeps the formatted buffer clean", async () => {
     const formatter = slowFormatter();
     const view = await openEdited(formatter.commands);

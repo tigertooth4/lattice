@@ -3121,6 +3121,11 @@ msgstr "Braces in the value must be balanced."
 msgid "Bracketed matrix"
 msgstr "Bracketed matrix"
 
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Break formatted text past this many characters. 0 leaves long lines alone."
+msgstr "Break formatted text past this many characters. 0 leaves long lines alone."
+
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Breve accent example"
 msgstr "Breve accent example"
@@ -8245,6 +8250,11 @@ msgstr "Increment year"
 msgid "Indent or outdent"
 msgstr "Indent or outdent"
 
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Indent width"
+msgstr "Indent width"
+
 #: src/editor/markdown/engine/chrome/slash-items.ts
 msgid "Indented blockquote for citations."
 msgstr "Indented blockquote for citations."
@@ -9552,6 +9562,11 @@ msgstr "Line numbers may be drawn over the text: your TeX has lineno 5.7, which 
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Line under an expression"
 msgstr "Line under an expression"
+
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Line width"
+msgstr "Line width"
 
 #: src/editor/latex/latex-selection-toolbar.tsx
 #: src/editor/markdown/engine/chrome/slash-items.ts
@@ -15902,6 +15917,11 @@ msgstr "South-east arrow"
 #: src/editor/latex/latex-vocabulary.ts
 msgid "South-west arrow"
 msgstr "South-west arrow"
+
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Spaces each level of LaTeX is indented by."
+msgstr "Spaces each level of LaTeX is indented by."
 
 #: src/editor/latex/latex-vocabulary.ts
 msgid "Spade suit"
