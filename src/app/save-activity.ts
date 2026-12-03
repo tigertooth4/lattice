@@ -29,7 +29,15 @@ export const NOTHING_SAVED: SaveStatus = { phase: "saved", at: null, path: null 
  * last one asked for, which the next waits behind (never rejects).
  */
 export type SaveActivity = { pending: number; generation: number; queue: Promise<boolean> };
-export type SaveOptions = { format?: boolean };
+export type SaveOptions = {
+  format?: boolean;
+  /**
+   * Format even when the buffer has no unsaved edits: an explicit save applies
+   * settings changed since the last write to the file (passing `format` alone
+   * would leave a clean buffer untouched, as autosave expects).
+   */
+  reformat?: boolean;
+};
 
 export const createSaveActivity = (): SaveActivity => ({ pending: 0, generation: 0, queue: Promise.resolve(true) });
 

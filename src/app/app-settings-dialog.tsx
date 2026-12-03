@@ -30,6 +30,7 @@ export const AppSettingsDialog = memo(function AppSettingsDialog({
   state: { open, late, entry, tab }, Dialog, showTab, close, project, setProject, synara, overleaf, texSetup,
   buildPipeline, author, appearance: { appearance, setAppearance, theme, themePreference, setThemePreference, windowBacking },
   buildPreferences, setBuildPreferences, livePreview, formatOnSave, setFormatOnSave,
+  formatLineWidth, setFormatLineWidth, formatIndentWidth, setFormatIndentWidth,
 }: {
   state: Pick<SettingsWindow, "open" | "late" | "entry" | "tab">;
   Dialog: ComponentType<SettingsDialogProps>;
@@ -51,6 +52,10 @@ export const AppSettingsDialog = memo(function AppSettingsDialog({
   setBuildPreferences: (preferences: BuildPreferences) => void;
   formatOnSave: boolean;
   setFormatOnSave: (enabled: boolean) => void;
+  formatLineWidth: number;
+  setFormatLineWidth: (width: number) => void;
+  formatIndentWidth: number;
+  setFormatIndentWidth: (width: number) => void;
   livePreview: LivePreview;
 }) {
   const { t } = useLingui();
@@ -107,6 +112,10 @@ export const AppSettingsDialog = memo(function AppSettingsDialog({
         setBuildPreferences={setBuildPreferences}
         formatOnSave={formatOnSave}
         setFormatOnSave={setFormatOnSave}
+        formatLineWidth={formatLineWidth}
+        setFormatLineWidth={setFormatLineWidth}
+        formatIndentWidth={formatIndentWidth}
+        setFormatIndentWidth={setFormatIndentWidth}
         hasProject={Boolean(project)}
         project={project}
         livePreview={livePreview}

@@ -28,7 +28,6 @@ import {
   EditorView, crosshairCursor, drawSelection, highlightActiveLine, highlightActiveLineGutter,
   highlightSpecialChars, keymap, rectangularSelection, type ViewUpdate,
 } from "@codemirror/view";
-import { history } from "@codemirror/commands";
 import {
   bracketMatching, defaultHighlightStyle, indentOnInput, syntaxHighlighting,
 } from "@codemirror/language";
@@ -37,6 +36,7 @@ import { closeBrackets } from "@codemirror/autocomplete";
 import { conflictChoices } from "./conflict-choices";
 import { dropCursor } from "./drop-cursor";
 import { baseEditorKeymap } from "./editor-keymap";
+import { historyWithMirroredEdits } from "./mirrored-edit";
 import { nativeSelectAllSelectsDocument } from "./native-select-all";
 import { noteResumed, parkEditor, resumeParkedEditor } from "./parked-editors";
 import { sourceGutter } from "./source-gutter";
@@ -96,7 +96,7 @@ function typedOps(update: ViewUpdate): OtOp[] {
 // LaTeX extensions bring their own). Copied per the upstream advice that a
 // configured editor should own this list.
 const baseSetup: Extension = [
-  sourceGutter(), highlightActiveLineGutter(), highlightSpecialChars(), history(), drawSelection(),
+  sourceGutter(), highlightActiveLineGutter(), highlightSpecialChars(), historyWithMirroredEdits(), drawSelection(),
   dropCursor(), EditorState.allowMultipleSelections.of(true), indentOnInput(),
   syntaxHighlighting(defaultHighlightStyle, { fallback: true }), bracketMatching(), closeBrackets(),
   rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(),

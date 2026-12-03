@@ -57,6 +57,7 @@ import { useAgentSpreadsheetResolver } from "./app/use-agent-spreadsheet-resolve
 import { useSaveSlot } from "./app/use-save-slot";
 import { useBuildPreferences } from "./app/use-build-preferences";
 import { useFormatOnSave } from "./settings/use-format-on-save";
+import { useFormatIndentWidth, useFormatLineWidth } from "./settings/use-format-options";
 import { FocusModeBar } from "./app/focus-mode-bar";
 import { useToolDrawers } from "./app/use-tool-drawers";
 import { useTrellisBridge } from "./app/use-trellis-bridge";
@@ -148,6 +149,8 @@ function App({ surfaces }: { surfaces: AppSurfaces }) {
   } = library;
   const [buildPreferences, setBuildPreferences] = useBuildPreferences();
   const [formatOnSave, setFormatOnSave] = useFormatOnSave();
+  const [formatLineWidth, setFormatLineWidth] = useFormatLineWidth();
+  const [formatIndentWidth, setFormatIndentWidth] = useFormatIndentWidth();
   /** Bumped whenever a save actually writes, so pushes follow real edits. */
   const [saveGeneration, setSaveGeneration] = useState(0);
   const savedPathsRef = useRef(new Set<string>());
@@ -173,7 +176,7 @@ function App({ surfaces }: { surfaces: AppSurfaces }) {
       refreshAfterSave(root, paths.some((path) => path.endsWith(".tex")), paths.some((path) => /\.bib$/i.test(path)));
     },
     onDiskEdit: (path) => externalOverleafEditsRef.current([path]),
-    formatOnSave,
+    formatOnSave, formatLineWidth, formatIndentWidth,
     autoBuild: {
       enabled: buildPreferences.autoBuildMode === "automatic",
       // Called after this render, by which point the build pipeline below exists.
@@ -630,6 +633,8 @@ function App({ surfaces }: { surfaces: AppSurfaces }) {
       buildPipeline={buildPipeline} author={commentAuthor} appearance={appearanceControls}
       buildPreferences={buildPreferences} setBuildPreferences={setBuildPreferences} livePreview={livePreview}
       formatOnSave={formatOnSave} setFormatOnSave={setFormatOnSave}
+      formatLineWidth={formatLineWidth} setFormatLineWidth={setFormatLineWidth}
+      formatIndentWidth={formatIndentWidth} setFormatIndentWidth={setFormatIndentWidth}
     />
   );
 

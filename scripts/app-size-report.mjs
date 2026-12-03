@@ -263,7 +263,10 @@ export async function createAppSizeReport(workspace = process.cwd()) {
 // leaving ~400 bytes for a release build's drift.
 // Format-on-save's setting, stale-result guard and English/Chinese messages add
 // ~7 KB to main, just beyond the remaining headroom; leave 2 KB for release drift.
-const EAGER_JS_BUDGET_BYTES = Math.floor(1.4 * 1024 * 1024) + 8_381 + 2_048;
+// Raised by 1 KB for format-on-save's line width and indent settings: their two
+// fields, hooks, English/Chinese labels and search entries brought the local
+// build to 1,477,413 bytes, 514 over; ~500 bytes remain for release drift.
+const EAGER_JS_BUDGET_BYTES = Math.floor(1.4 * 1024 * 1024) + 8_381 + 2_048 + 1_024;
 const ROLLDOWN_RUNTIME_BUDGET_BYTES = 4 * 1024;
 const CLAUDE_PATH_LAUNCHER_BUDGET_BYTES = 4 * 1024;
 // The Windows launcher is a compiled program (prepare-synara-sidecar.mjs), a

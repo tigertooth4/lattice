@@ -6,6 +6,7 @@
 import { msg } from "@lingui/core/macro";
 import { formatLatexDocument } from "../build/texlab-language";
 import { currentPythonHelp, isPythonPath } from "../editor/python/python-help";
+import { readFormatOptions } from "../settings/use-format-options";
 import { i18n } from "../i18n";
 import { logAction } from "../telemetry/app-notify";
 import { showError, showWarning } from "./notify";
@@ -27,7 +28,9 @@ export async function formatDocument({ path, text, replace }: FormatTarget) {
   const trace = logAction(source, i18n._(msg`Format document`), path);
   try {
     // Ruff answers null for a file it has nothing to change in.
-    const formatted = python ? await formatPython(path, text) : await formatLatexDocument(path, text);
+    const formatted = python
+      ? await formatPython(path, text)
+      : await formatLatexDocument(path, text, readFormatOptions());
     if (formatted === text) {
       trace.ok(i18n._(msg`Document is already formatted.`));
       return;

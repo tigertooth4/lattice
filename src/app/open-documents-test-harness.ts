@@ -141,7 +141,7 @@ export function renderDocuments(disk: Record<string, string>, {
   };
   if (layout) persistWorkspaceLayout(ROOT, layout);
   const deps = {
-    onSaved: vi.fn(), onDiskEdit: vi.fn(), formatOnSave: false,
+    onSaved: vi.fn(), onDiskEdit: vi.fn(), formatOnSave: false, formatLineWidth: 80, formatIndentWidth: 2,
     autoBuild: { enabled: autoBuild, afterSave: vi.fn(), afterDiskEdit: vi.fn() },
   };
   const view = renderHook(() => {

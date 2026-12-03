@@ -30,6 +30,10 @@ export type OpenDocumentsDeps = {
   /** The open file changed on disk behind the editor (an agent, another app). */
   onDiskEdit: (path: string) => void;
   formatOnSave: boolean;
+  /** The column formatted text wraps at; 0 wraps nothing. */
+  formatLineWidth: number;
+  /** Spaces per nesting level in formatted text. */
+  formatIndentWidth: number;
   /** Saves follow a pause in typing; with automatic builds on, a build follows each save. */
   autoBuild: {
     enabled: boolean;
