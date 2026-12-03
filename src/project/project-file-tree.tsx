@@ -5,10 +5,9 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import type { ContextMenuItem as PierreContextMenuItem, ContextMenuOpenContext, FileTreeDropTarget } from "@pierre/trees";
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import {
-  Check, ClipboardPaste, Columns2, Copy, Eye, FilePlay, FilePlus, FolderInput, FolderOpen, FolderPlus, ImagePlus, Pencil, RotateCw, PenTool } from "lucide-react";
+  Check, ClipboardPaste, Columns2, Copy, Eye, FileMinus, FilePlay, FilePlus, FolderInput, FolderOpen, FolderPlus, FolderSymlink, ImagePlus, Pencil, RotateCw, PenTool, Undo2 } from "lucide-react";
 import { ContextMenu, ContextMenuTrigger } from "../components/ui/context-menu";
 import { ExternalScrollbar } from "../components/ui/external-scrollbar";
-import { absoluteProjectPath } from "../app-utils";
 import type { FileNode, GitFileStatus } from "../app-types";
 import { dropTargetDirectory, fromPierrePath, toPierreDirectoryPath } from "./navigator-drag";
 import { PROJECT_FILE_TREE_ICONS } from "./project-file-icons";
@@ -20,14 +19,17 @@ import { ProjectTreeBackgroundMenu, ProjectTreeItemMenu, type MenuAction } from 
 import { openToTheSide } from "../trellis/open-beside";
 import { PIERRE_TREE_CSS } from "./project-tree-css";
 import {
+  initialExpandedTrees,
   isDirectoryNode,
   parentDirectory,
-  readExpandedDirectories,
   selectionDirectory,
   toPierreGitStatus,
   treePath,
   useProjectTreeFiles,
 } from "./project-tree-files";
+import {
+  climbsOutside, directoryDocPath, displayDirectoryDocPath, displayDocPath, displayPathForDocPath, docAbsolutePath,
+} from "./project-tree-roots";
 import { ProjectTreeHover } from "./project-tree-hover";
 import { settleTreePath, useInlineCreation, useNewEntryRequest, type EntryKind } from "./project-tree-inline-create";
 import { REFRESH_FILE_TREE, type NewEntryRequest } from "./project-new-entries";
@@ -48,6 +50,12 @@ const PROJECT_TREE_ITEM_HEIGHT = 28;
 
 export type ProjectFileTreeProps = {
   projectKey: string;
+  /** The project's name, the main root row's label. */
+  projectName: string;
+  /** Absolute paths of the folders shown beside the project. */
+  linkedRoots: readonly string[];
+  /** Document paths the writer removed from the pane; the files stay on disk. */
+  removedFiles: readonly string[];
   searchOpen: boolean;
   /** The latest creation (or import) the panel's + or ⋯ menu asked for. */
   newEntryRequest: NewEntryRequest | null;
@@ -74,6 +82,14 @@ export type ProjectFileTreeProps = {
   onBeginFileDrag: (path: string, label: string, event: React.PointerEvent) => void;
   onCreateEntry: (path: string, kind: EntryKind) => Promise<string>;
   onDeleteEntries: (paths: string[]) => void;
+  /** Hide these document paths from the pane (the files stay on disk). */
+  onRemoveEntries: (paths: string[]) => void;
+  /** Bring every removed file back into the pane. */
+  onRestoreRemoved: () => void;
+  /** Stop showing a linked folder beside the project. */
+  onDetachRoot: (folder: string) => void;
+  /** Pick a folder outside the project and show it beside it. */
+  onAttachFolder: () => void;
   onRenameEntry: (path: string, name: string) => Promise<string>;
   onMoveEntries: (paths: string[], targetDirectory: string) => Promise<string[]>;
   onCopyEntries: (paths: string[], targetDirectory: string) => Promise<string[]>;
@@ -111,31 +127,60 @@ function rowPathFromPointer(event: { nativeEvent: Event }): string | null {
 
 export function ProjectFileTree(props: ProjectFileTreeProps) {
   const { t, i18n } = useLingui();
-  const { showHidden, toggleHidden, tree } = useProjectTreeFiles(props.projectKey, props.files, props.onError);
-  const gitStatus = useMemo(() => toPierreGitStatus(props.gitStatus), [props.gitStatus]);
+  const { showHidden, toggleHidden, tree } = useProjectTreeFiles({
+    projectKey: props.projectKey,
+    projectName: props.projectName,
+    files: props.files,
+    linkedRoots: props.linkedRoots,
+    removedFiles: props.removedFiles,
+    onError: props.onError,
+  });
+  // Row <label>/, files <label>/<path>: the project's row, then each linked folder's.
+  const mainRoot = tree.roots[0];
+  const mainPrefix = mainRoot?.prefix ?? "";
+  const gitStatus = useMemo(() => toPierreGitStatus(props.gitStatus, mainPrefix), [props.gitStatus, mainPrefix]);
   useFigureSourceRefresh(props.projectKey, props.rootDocuments);
-  const expansionStorageKey = `lattice:expanded-directories:${props.projectKey}`;
+  const expansionStorageKey = `lattice:expanded-directories-v2:${props.projectKey}`;
   const propsRef = useLatestRef(props);
   const treeRef = useLatestRef(tree);
   const trellisRef = useLatestRef(useTrellisController());
   const syncingSelectionRef = useRef(false);
   const lastLikelyFileRef = useRef<string | null>(null);
-  // Pierre and the gesture hooks call these only after mount, so they may
-  // close over `model` and `creation`, which are declared further down.
-  const hasNode = (path: string) => (
-    treeRef.current.nodes.has(path) || treeRef.current.nodes.has(toPierreDirectoryPath(fromPierrePath(path)))
+  const displayLabelOf = useCallback(
+    (docPath: string) => `${mainPrefix}/${docPath}`,
+    [mainPrefix],
   );
-  const canDrag = (paths: readonly string[]) => paths.length > 0 && paths.every(hasNode);
+  const canDrag = (paths: readonly string[]) => paths.length > 0 && paths.every((path) => {
+    const docPath = treeRef.current.nodes.get(path)?.path;
+    return docPath !== undefined && docPath !== "" && !climbsOutside(docPath);
+  });
   const resetTree = () => model.resetPaths(treeRef.current.paths);
   const commitMove = (draggedPaths: readonly string[], target: FileTreeDropTarget) => {
-    const targetDirectory = dropTargetDirectory(target);
+    const targetDisplay = dropTargetDirectory(target);
     void afterNextPaint()
-      .then(() => propsRef.current.onMoveEntries(draggedPaths.map(fromPierrePath), targetDirectory))
+      .then(() => {
+        const nodes = treeRef.current.nodes;
+        const sources = draggedPaths.map((draggedPath) => nodes.get(draggedPath)?.path);
+        const targetDirectory = directoryDocPath(targetDisplay, nodes);
+        // Only project files move, and only within the project folder: a
+        // linked folder's files stay where they are.
+        if (sources.some((source) => source === undefined || source === "" || climbsOutside(source))
+          || targetDirectory === null || climbsOutside(targetDirectory)) {
+          resetTree();
+          return;
+        }
+        return propsRef.current.onMoveEntries(sources as string[], targetDirectory);
+      })
       .catch(resetTree);
   };
 
-  const initialExpandedPaths = useMemo(() => readExpandedDirectories(expansionStorageKey), [expansionStorageKey]);
-  const initialActivePath = props.activeAssetPath || props.activeFile;
+  const initialExpandedPaths = useMemo(
+    () => initialExpandedTrees(expansionStorageKey, tree.roots),
+    [expansionStorageKey, tree.roots],
+  );
+  const initialActivePath = displayPathForDocPath(
+    props.activeAssetPath || props.activeFile, tree.roots, tree.nodes,
+  ) ?? "";
   const { model } = useFileTree({
     paths: tree.paths,
     initialExpansion: "closed",
@@ -163,7 +208,11 @@ export function ProjectFileTree(props: ProjectFileTreeProps) {
       else propsRef.current.onFile(node.path);
     },
     renaming: {
-      canRename: ({ path }) => creation.isPending(fromPierrePath(path)) || hasNode(path),
+      canRename: ({ path }) => {
+        if (creation.isPending(fromPierrePath(path))) return true;
+        const docPath = treeRef.current.nodes.get(path)?.path;
+        return docPath !== undefined && docPath !== "" && !climbsOutside(docPath);
+      },
       onError: (message) => propsRef.current.onError(message),
       onRename: (event) => {
         const source = fromPierrePath(event.sourcePath);
@@ -171,10 +220,12 @@ export function ProjectFileTree(props: ProjectFileTreeProps) {
         const name = baseName(destination);
         if (!name) return;
         if (creation.persist(source, destination, event.isFolder)) return;
+        const docPath = treeRef.current.nodes.get(event.sourcePath)?.path;
+        if (docPath === undefined || docPath === "" || climbsOutside(docPath)) return;
         settleTreePath(
           model,
           event.destinationPath,
-          propsRef.current.onRenameEntry(source, name).then((renamed) => treePath(renamed, event.isFolder)),
+          propsRef.current.onRenameEntry(docPath, name).then((renamed) => treePath(displayLabelOf(renamed), event.isFolder)),
           resetTree,
         );
       },
@@ -186,7 +237,19 @@ export function ProjectFileTree(props: ProjectFileTreeProps) {
     },
   });
   const creation = useInlineCreation(model, {
-    onCreateEntry: (path, kind) => propsRef.current.onCreateEntry(path, kind),
+    onCreateEntry: (displayPath, kind) => {
+      // The draft row is not in the node table yet: strip the project's label
+      // by text. A linked folder's row offers no creation.
+      const doc = displayPath.startsWith(`${mainPrefix}/`)
+        ? displayPath.slice(mainPrefix.length + 1)
+        : displayPath === mainPrefix ? "" : null;
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- never shown: the rejection just resets the tree
+      if (doc === null || !doc) return Promise.reject(new Error("Choose a folder inside the project."));
+      if (kind === "presentation") {
+        return propsRef.current.onCreateEntry(doc.replace(/^slides\//, ""), kind).then(() => displayPath);
+      }
+      return propsRef.current.onCreateEntry(doc, kind).then(displayLabelOf);
+    },
     resetTree,
   });
   const pointerDrag = useProjectTreePointerDrag(model, {
@@ -202,7 +265,9 @@ export function ProjectFileTree(props: ProjectFileTreeProps) {
   );
   useProjectTreeMotion(getTreeScrollViewport);
 
-  const clipboard = useProjectTreeClipboard(model, () => ({ ...propsRef.current, nodes: treeRef.current.nodes }));
+  const clipboard = useProjectTreeClipboard(model, () => ({
+    ...propsRef.current, nodes: treeRef.current.nodes, linkedRoots: propsRef.current.linkedRoots,
+  }));
 
   const treeSignature = tree.paths.join("\u0000");
   const lastTreeIdentityRef = useRef(`${props.projectKey}\u0000${treeSignature}`);
@@ -210,10 +275,27 @@ export function ProjectFileTree(props: ProjectFileTreeProps) {
     const identity = `${props.projectKey}\u0000${treeSignature}`;
     if (lastTreeIdentityRef.current === identity) return;
     lastTreeIdentityRef.current = identity;
-    model.resetPaths(tree.paths, { initialExpandedPaths: readExpandedDirectories(expansionStorageKey) });
-  }, [expansionStorageKey, model, props.projectKey, tree.paths, treeSignature]);
+    model.resetPaths(tree.paths, { initialExpandedPaths: initialExpandedTrees(expansionStorageKey, tree.roots) });
+  }, [expansionStorageKey, model, props.projectKey, tree.paths, tree.roots, treeSignature]);
+
+  // A folder linked while the window is open shows its files at once: a root
+  // row the tree did not show a moment ago opens itself. Roots remembered
+  // from a previous session keep whatever expansion the writer left them.
+  const seenRootsRef = useRef<{ key: string; prefixes: Set<string> } | null>(null);
+  useEffect(() => {
+    const prefixes = tree.roots.map((root) => root.prefix);
+    const seen = seenRootsRef.current;
+    seenRootsRef.current = { key: props.projectKey, prefixes: new Set(prefixes) };
+    if (!seen || seen.key !== props.projectKey) return;
+    for (const prefix of prefixes) {
+      if (seen.prefixes.has(prefix)) continue;
+      const item = model.getItem(toPierreDirectoryPath(prefix));
+      if (item && "expand" in item && !item.isExpanded()) item.expand();
+    }
+  }, [model, props.projectKey, tree.roots, treeSignature]);
 
   const activePath = props.activeAssetPath || props.activeFile;
+  const activeDisplay = displayPathForDocPath(activePath, tree.roots, tree.nodes) ?? "";
   // The open file is focused and brought into view once, when it opens or
   // first appears in the tree. The sync below reruns on every tree change to
   // restore the selection a reset may drop; scrolling there too yanked the
@@ -227,26 +309,26 @@ export function ProjectFileTree(props: ProjectFileTreeProps) {
       // with that file as active. Keep the rest selected so the next drag or
       // delete remains a batch; external navigation to an unselected file
       // still replaces the tree selection.
-      if (!activePath || !selectedPaths.includes(activePath)) {
+      if (!activeDisplay || !selectedPaths.includes(activeDisplay)) {
         for (const selected of selectedPaths) {
-          if (selected !== activePath) model.getItem(selected)?.deselect();
+          if (selected !== activeDisplay) model.getItem(selected)?.deselect();
         }
-        const item = activePath ? model.getItem(activePath) : null;
+        const item = activeDisplay ? model.getItem(activeDisplay) : null;
         if (item && !item.isSelected()) item.select();
       }
       // resetPaths keeps the focused row itself; focusing it again scrolls it
       // into view as surely as scrollToPath does.
-      if (activePath !== scrolledToPathRef.current && (!activePath || model.getItem(activePath))) {
-        scrolledToPathRef.current = activePath;
-        if (activePath) {
-          model.focusPath(activePath);
-          model.scrollToPath(activePath, { focus: false, offset: "nearest" });
+      if (activeDisplay !== scrolledToPathRef.current && (!activeDisplay || model.getItem(activeDisplay))) {
+        scrolledToPathRef.current = activeDisplay;
+        if (activeDisplay) {
+          model.focusPath(activeDisplay);
+          model.scrollToPath(activeDisplay, { focus: false, offset: "nearest" });
         }
       }
     } finally {
       syncingSelectionRef.current = false;
     }
-  }, [activePath, model, treeSignature]);
+  }, [activeDisplay, model, treeSignature]);
 
   // An import selects what it added, opening the folders down to it and
   // bringing the first into view. The paths can reach the tree a render after
@@ -257,8 +339,8 @@ export function ProjectFileTree(props: ProjectFileTreeProps) {
     const request = props.revealRequest;
     if (!request || request.serial === revealedSerialRef.current) return;
     const { nodes } = treeRef.current;
-    const ids = request.paths.map((path) => [path, toPierreDirectoryPath(path)].find((id) => nodes.has(id)));
-    if (!ids.length || ids.some((id) => id === undefined)) return;
+    const ids = request.paths.map((path) => displayPathForDocPath(path, treeRef.current.roots, nodes));
+    if (!ids.length || ids.some((id) => !id)) return;
     revealedSerialRef.current = request.serial;
     syncingSelectionRef.current = true;
     try {
@@ -338,20 +420,29 @@ export function ProjectFileTree(props: ProjectFileTreeProps) {
   // lands beside the row it was opened on. Spreadsheets and boards start at
   // the project root, and decks always live under slides/.
   useNewEntryRequest(props.newEntryRequest, (type) => {
-    const directory = () => selectionDirectory(model.getSelectedPaths().at(-1) ?? "", treeRef.current.nodes);
-    if (type === "latex") creation.begin(directory(), "file", "tex", true);
-    else if (type === "markdown") creation.begin(directory(), "file", "md", true);
-    else if (type === "folder") creation.begin(directory(), "folder");
-    else if (type === "import") props.onImportFiles(directory());
-    else if (type === "spreadsheet") creation.begin("", "file", "lattice-sheet");
-    else if (type === "board") creation.begin("", "file", "excalidraw");
-    else creation.begin("slides", "presentation");
+    const selected = model.getSelectedPaths().at(-1) ?? "";
+    const selection = selectionDirectory(selected, treeRef.current.nodes);
+    const selectedDocDirectory = directoryDocPath(selection, treeRef.current.nodes);
+    // Without a selected folder inside the project (nothing selected, or a
+    // linked folder's row), new entries land at the project root. A linked
+    // folder is not the project's to write into.
+    const directory = selection && selectedDocDirectory !== null && !climbsOutside(selectedDocDirectory)
+      ? selection
+      : mainPrefix;
+    if (type === "latex") creation.begin(directory, "file", "tex", true);
+    else if (type === "markdown") creation.begin(directory, "file", "md", true);
+    else if (type === "folder") creation.begin(directory, "folder");
+    else if (type === "import") props.onImportFiles(directoryDocPath(directory, treeRef.current.nodes) ?? "");
+    else if (type === "spreadsheet") creation.begin(mainPrefix, "file", "lattice-sheet");
+    else if (type === "board") creation.begin(mainPrefix, "file", "excalidraw");
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- the deck folder's name, not interface copy
+    else creation.begin(mainPrefix + "/slides", "presentation");
   });
 
   const creationActions = (directory: string): MenuAction[] => [
     { icon: FilePlus, label: t`New file`, run: () => creation.begin(directory, "file") },
     { icon: FolderPlus, label: t`New folder`, run: () => creation.begin(directory, "folder") },
-    { icon: FolderInput, label: t`Import files…`, disabled: props.assetImporting, run: () => props.onImportFiles(directory) },
+    { icon: FolderInput, label: t`Import files…`, disabled: props.assetImporting, run: () => props.onImportFiles(displayDirectoryDocPath(directory, tree.roots) ?? "") },
   ];
   const hiddenFilesAction: MenuAction = {
     icon: showHidden ? Check : Eye,
@@ -362,64 +453,126 @@ export function ProjectFileTree(props: ProjectFileTreeProps) {
   // For a change the watcher could not see; the panel's ⋯ menu has it too.
   const refreshAction: MenuAction = { icon: RotateCw, label: i18n._(REFRESH_FILE_TREE), run: requestProjectTreeRefresh };
 
+  // Hide rows from the pane; the files stay on disk and in builds.
+  const removeAction = (docPaths: string[]): MenuAction => ({
+    icon: FileMinus,
+    label: t`Remove from project`,
+    group: true,
+    run: () => props.onRemoveEntries(docPaths),
+  });
+
   const renderContextMenu = (item: PierreContextMenuItem, context: ContextMenuOpenContext) => {
-    const path = fromPierrePath(item.path);
-    const directory = item.kind === "directory";
-    const deletionPaths = selectionIncluding(model, item.path).map(fromPierrePath);
-    const protectedEntry = deletesProtectedPath(deletionPaths, props.protectedPaths);
-    const figureEntry = directory ? null : figureEntryBeside(path, tree.paths);
+    const display = fromPierrePath(item.path);
+    const node = tree.nodes.get(item.path) ?? tree.nodes.get(toPierreDirectoryPath(display));
+    const docPath = node?.path ?? display;
+    const directory = node ? isDirectoryNode(node) : item.kind === "directory";
+    const rootRow = tree.roots.find((candidate) => candidate.prefix === display);
+    const linked = climbsOutside(docPath);
+    const selectedDocPaths = selectionIncluding(model, item.path)
+      .map((selected) => tree.nodes.get(selected)?.path)
+      .filter((selected): selected is string => selected !== undefined);
+    const deletable = selectedDocPaths.length > 0
+      && selectedDocPaths.every((selected) => selected !== "" && !climbsOutside(selected));
+    const protectedEntry = deletable && deletesProtectedPath(selectedDocPaths, props.protectedPaths);
+    const figureEntry = directory || linked ? null : figureEntryBeside(item.path, tree.paths);
+    const copyPathAction: MenuAction = {
+      icon: Copy,
+      label: t`Copy path`,
+      run: () => void writeText(docAbsolutePath(props.projectKey, props.linkedRoots, docPath))
+        .then(() => notifyCopied(t`Path copied`)),
+    };
+    const revealAction: MenuAction = { icon: FolderOpen, label: t(showInFileManager()), run: () => props.onReveal(docPath === "" ? "" : docPath) };
+    // A linked folder's own row only lets go of the folder, or finds it again.
+    if (rootRow?.linked) {
+      const actions: MenuAction[] = [
+        { icon: FolderSymlink, label: t`Remove folder from project`, run: () => props.onDetachRoot(rootRow.folder) },
+        ...(rootRow.missing ? [] : [copyPathAction, revealAction]),
+        { ...hiddenFilesAction, group: true },
+        refreshAction,
+      ];
+      return <ProjectTreeItemMenu context={context} actions={actions} destructive={null} />;
+    }
+    // The project's own row: make and import things at its root.
+    if (rootRow) {
+      const actions: MenuAction[] = [
+        ...creationActions(rootRow.prefix),
+        { icon: ImagePlus, label: t`Import images here`, disabled: props.assetImporting, run: () => props.onImportAssets("") },
+        { icon: ClipboardPaste, label: t`Paste clipboard image as figure`, run: () => props.onPasteImage("") },
+        { icon: FolderSymlink, label: t`Add folder to project…`, group: true, run: props.onAttachFolder },
+        revealAction,
+        { ...hiddenFilesAction, group: true },
+        refreshAction,
+      ];
+      return <ProjectTreeItemMenu context={context} actions={actions} destructive={null} />;
+    }
+    // A linked folder's file: open, copy, reveal; its structure is not ours to change.
+    if (linked) {
+      const actions: MenuAction[] = [
+        ...(!directory && /\.pdf$/i.test(docPath) ? [{
+          icon: Columns2,
+          label: t`Open to the side`,
+          run: () => {
+            if (trellisRef.current) openToTheSide(trellisRef.current, docPath);
+            props.onAsset(docPath);
+          },
+        }] : []),
+        copyPathAction,
+        revealAction,
+        removeAction([docPath]),
+        { ...hiddenFilesAction, group: true },
+        refreshAction,
+      ];
+      return <ProjectTreeItemMenu context={context} actions={actions} destructive={null} />;
+    }
     // Grouped as make, change, locate, view; a folder's imports make things too.
     // A PDF opens beside the document in front, to read the two side by side.
-    const beside: MenuAction[] = !directory && /\.pdf$/i.test(path) ? [{
+    const beside: MenuAction[] = !directory && /\.pdf$/i.test(docPath) ? [{
       icon: Columns2,
       label: t`Open to the side`,
       run: () => {
-        if (trellisRef.current) openToTheSide(trellisRef.current, path);
-        props.onAsset(path);
+        if (trellisRef.current) openToTheSide(trellisRef.current, docPath);
+        props.onAsset(docPath);
       },
     }] : [];
     const actions: MenuAction[] = [
       ...beside,
-      ...creationActions(directory ? path : parentDirectory(path)).map((action, index) => (index || !beside.length ? action : { ...action, group: true })),
+      ...creationActions(directory ? display : parentDirectory(display)).map((action, index) => (index || !beside.length ? action : { ...action, group: true })),
       ...(directory ? [
-        { icon: ImagePlus, label: t`Import images here`, disabled: props.assetImporting, run: () => props.onImportAssets(path) },
-        { icon: ClipboardPaste, label: t`Paste clipboard image as figure`, run: () => props.onPasteImage(path) },
+        { icon: ImagePlus, label: t`Import images here`, disabled: props.assetImporting, run: () => props.onImportAssets(docPath) },
+        { icon: ClipboardPaste, label: t`Paste clipboard image as figure`, run: () => props.onPasteImage(docPath) },
       ] : []),
       // Which file Build compiles is the writer's to choose, as in Overleaf's
       // Main document setting; the check says which one was chosen.
-      ...(!directory && /\.tex$/i.test(path) ? [{
-        icon: path === props.mainDocument ? Check : FilePlay, label: t`Set as main document`, group: true,
-        checked: path === props.mainDocument,
-        run: () => { if (path !== props.mainDocument) props.onSetMainDocument(path); },
+      ...(!directory && /\.tex$/i.test(docPath) ? [{
+        icon: docPath === props.mainDocument ? Check : FilePlay, label: t`Set as main document`, group: true,
+        checked: docPath === props.mainDocument,
+        run: () => { if (docPath !== props.mainDocument) props.onSetMainDocument(docPath); },
       }] : []),
-      ...(figureEntry ? [{ icon: PenTool, label: t`Edit figure source`, group: true, run: () => void openDrawingOf(figureEntry) }] : []),
-      ...(!directory && isConvertibleDrawing(path) ? [{ icon: PenTool, label: t`Use as editable figure`, group: true, run: () => void makeEditableFigure(path, props.projectKey) }] : []),
+      ...(figureEntry ? [{ icon: PenTool, label: t`Edit figure source`, group: true, run: () => void openDrawingOf(displayDocPath(figureEntry, tree.nodes) ?? figureEntry) }] : []),
+      ...(!directory && isConvertibleDrawing(docPath) ? [{ icon: PenTool, label: t`Use as editable figure`, group: true, run: () => void makeEditableFigure(docPath, props.projectKey) }] : []),
       { icon: Pencil, label: t`Rename`, group: true, run: () => model.startRenaming(item.path) },
-      {
-        icon: Copy,
-        label: t`Copy path`,
-        run: () => void writeText(absoluteProjectPath(props.projectKey, path)).then(() => notifyCopied(t`Path copied`)),
-      },
+      copyPathAction,
       // The path as the project names it, as a \input or \includegraphics takes it.
-      { icon: Copy, label: t`Copy relative path`, run: () => void writeText(path).then(() => notifyCopied(t`Path copied`)) },
-      { icon: FolderOpen, label: t(showInFileManager()), run: () => props.onReveal(path) },
+      { icon: Copy, label: t`Copy relative path`, run: () => void writeText(docPath).then(() => notifyCopied(t`Path copied`)) },
+      revealAction,
+      ...(docPath === "" ? [] : [removeAction(selectedDocPaths.filter((selected) => selected !== ""))]),
       { ...hiddenFilesAction, group: true },
       refreshAction,
     ];
     const destructive = protectedEntry ? null : {
-      label: creation.isPending(path) && deletionPaths.length === 1 ? t`Cancel creation` : t`Delete`,
+      label: creation.isPending(display) && deletable && selectedDocPaths.length === 1 ? t`Cancel creation` : t`Delete`,
       run: () => {
-        const persistedPaths = deletionPaths.filter((deletedPath) => !creation.clear(deletedPath));
+        const persistedPaths = selectedDocPaths.filter((selected) => !creation.clear(selected));
         if (persistedPaths.length) props.onDeleteEntries(persistedPaths);
       },
     };
-    return <ProjectTreeItemMenu context={context} actions={actions} destructive={destructive} />;
+    return <ProjectTreeItemMenu context={context} actions={actions} destructive={deletable ? destructive : null} />;
   };
 
   const reportLikelyFile = (event: React.SyntheticEvent) => {
     const path = findPierreItemPath(event);
     const node = path ? tree.nodes.get(path) : null;
-    if (!node || isDirectoryNode(node) || !/\.mdx?$/i.test(node.path)) return;
+    if (!node || isDirectoryNode(node) || climbsOutside(node.path) || !/\.mdx?$/i.test(node.path)) return;
     if (lastLikelyFileRef.current === node.path) return;
     lastLikelyFileRef.current = node.path;
     props.onLikelyFile?.(node.path);
@@ -448,6 +601,16 @@ export function ProjectFileTree(props: ProjectFileTreeProps) {
     event.stopPropagation();
     action();
   };
+
+  const backgroundActions: MenuAction[] = [
+    ...creationActions(mainPrefix),
+    { icon: FolderSymlink, label: t`Add folder to project…`, disabled: props.assetImporting, run: props.onAttachFolder },
+    ...(props.removedFiles.length
+      ? [{ icon: Undo2, label: t`Restore removed files`, group: true, run: props.onRestoreRemoved } satisfies MenuAction]
+      : []),
+    hiddenFilesAction,
+    refreshAction,
+  ];
 
   return (
     <aside className="navigator">
@@ -481,9 +644,10 @@ export function ProjectFileTree(props: ProjectFileTreeProps) {
                   if (!path) return;
                   pointerDrag.begin(path, event);
                   const node = tree.nodes.get(path);
-                  if (node?.kind === "figure" || node?.contentKind === "binary") {
+                  if (!node || climbsOutside(node.path)) return;
+                  if (node.kind === "figure" || node.contentKind === "binary") {
                     props.onBeginFigureDrag(node.path, node.name, event);
-                  } else if (node && !isDirectoryNode(node)) {
+                  } else if (!isDirectoryNode(node)) {
                     props.onBeginFileDrag(node.path, node.name, event);
                   }
                 }}
@@ -492,7 +656,7 @@ export function ProjectFileTree(props: ProjectFileTreeProps) {
                 onDoubleClick={(event) => {
                   const node = tree.nodes.get(rowPathFromPointer(event) ?? "");
                   if (!node || isDirectoryNode(node)) return;
-                  if (isDrawingFile(node.path)) void openFigureSource(node.path);
+                  if (isDrawingFile(node.path) && !climbsOutside(node.path)) void openFigureSource(node.path);
                   else trellisRef.current?.tabs.keep(node.path);
                 }}
                 onClickCapture={pointerDrag.onClickCapture}
@@ -511,7 +675,7 @@ export function ProjectFileTree(props: ProjectFileTreeProps) {
               <ProjectTreeHover getViewport={getTreeScrollViewport} />
             </div>
           </ContextMenuTrigger>
-          <ProjectTreeBackgroundMenu actions={[...creationActions(""), hiddenFilesAction, refreshAction]} />
+          <ProjectTreeBackgroundMenu actions={backgroundActions} />
         </ContextMenu>
       </div>
     </aside>

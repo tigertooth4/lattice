@@ -29,6 +29,9 @@ const files: FileNode[] = [
 function baseProps(): ProjectFileTreeProps {
   return {
     projectKey: "/tmp/paper",
+    projectName: "paper",
+    linkedRoots: [],
+    removedFiles: [],
     searchOpen: false,
     newEntryRequest: null,
     revealRequest: null,
@@ -46,6 +49,10 @@ function baseProps(): ProjectFileTreeProps {
     onBeginFileDrag: vi.fn(),
     onCreateEntry: vi.fn(async (path: string) => path),
     onDeleteEntries: vi.fn(),
+    onRemoveEntries: vi.fn(),
+    onRestoreRemoved: vi.fn(),
+    onDetachRoot: vi.fn(),
+    onAttachFolder: vi.fn(),
     onRenameEntry: vi.fn(async (path: string) => path),
     onMoveEntries: vi.fn(async (paths: string[]) => paths),
     onCopyEntries: vi.fn(async (paths: string[]) => paths),
@@ -83,8 +90,11 @@ beforeEach(() => {
 });
 
 describe("ProjectFileTree", () => {
-  const expansionKey = (projectKey: string) => `lattice:expanded-directories:${projectKey}`;
-  const expandSections = () => localStorage.setItem(expansionKey("/tmp/paper"), JSON.stringify(["sections"]));
+  const expansionKey = (projectKey: string) => `lattice:expanded-directories-v2:${projectKey}`;
+  const expandSections = () => localStorage.setItem(
+    expansionKey("/tmp/paper"),
+    JSON.stringify(["paper", "paper/sections"]),
+  );
 
   function treeRoot(): ShadowRoot | null {
     return document.querySelector("file-tree-container.lattice-file-tree")?.shadowRoot ?? null;
@@ -115,23 +125,23 @@ describe("ProjectFileTree", () => {
     vi.mocked(invoke).mockResolvedValue([...files, ...hidden]);
     // By default only template files hide — not sources whose name merely starts like one.
     const view = renderTree({ files: [...files, ...["journal.sty", "refs.BST", "journal.sty.tex"].map(textFile)] });
-    await waitFor(() => expect(treeItem("journal.sty.tex")).not.toBeNull());
-    expect(treeItem("journal.sty")).toBeNull();
-    expect(treeItem("refs.BST")).toBeNull();
+    await waitFor(() => expect(treeItem("paper/journal.sty.tex")).not.toBeNull());
+    expect(treeItem("paper/journal.sty")).toBeNull();
+    expect(treeItem("paper/refs.BST")).toBeNull();
     fireEvent.contextMenu(screen.getByLabelText("Project files"));
     fireEvent.click(await hiddenFilesToggle(false));
-    await waitFor(() => expect(treeItem("main.fls")).not.toBeNull());
+    await waitFor(() => expect(treeItem("paper/main.fls")).not.toBeNull());
     expect(invoke).toHaveBeenCalledWith("list_project_tree_with_hidden", { projectRoot: "/tmp/paper" });
-    for (const file of hidden) expect(treeItem(file.path)).not.toBeNull();
+    for (const file of hidden) expect(treeItem(`paper/${file.path}`)).not.toBeNull();
     expect(localStorage.getItem("lattice:show-hidden-files")).toBe("true");
     view.unmount();
     renderTree();
-    await waitFor(() => expect(treeItem("main.fls")).not.toBeNull());
-    fireEvent.contextMenu(treeItem("sections/")!);
+    await waitFor(() => expect(treeItem("paper/main.fls")).not.toBeNull());
+    fireEvent.contextMenu(treeItem("paper/sections/")!);
     fireEvent.click(await hiddenFilesToggle(true));
-    await waitFor(() => expect(treeItem("main.fls")).toBeNull());
+    await waitFor(() => expect(treeItem("paper/main.fls")).toBeNull());
     expect(localStorage.getItem("lattice:show-hidden-files")).toBe("false");
-    fireEvent.contextMenu(treeItem("sections/")!);
+    fireEvent.contextMenu(treeItem("paper/sections/")!);
     await hiddenFilesToggle(false);
   });
 
@@ -143,8 +153,8 @@ describe("ProjectFileTree", () => {
       (await findTreeItem(path)).querySelectorAll('[data-truncate-segment-priority] [data-truncate-content="visible"]'),
       (segment) => segment.textContent,
     );
-    expect(await segments(long)).toEqual(["supplementary-material-appendix", ".tex"]);
-    expect(await segments(".latexmkrc")).toEqual([".", "latexmkrc"]);
+    expect(await segments(`paper/${long}`)).toEqual(["supplementary-material-appendix", ".tex"]);
+    expect(await segments("paper/.latexmkrc")).toEqual([".", "latexmkrc"]);
   });
 
   it("ignores a hidden tree response from the previous project", async () => {
@@ -154,11 +164,11 @@ describe("ProjectFileTree", () => {
     const { rerenderWith } = renderTree();
     const otherFiles = [{ name: "other.tex", path: "other.tex", kind: "tex", children: [] }];
     vi.mocked(invoke).mockResolvedValue(otherFiles);
-    rerenderWith({ projectKey: "/tmp/other", files: otherFiles });
-    await waitFor(() => expect(treeItem("other.tex")).not.toBeNull());
+    rerenderWith({ projectKey: "/tmp/other", projectName: "other", files: otherFiles });
+    await waitFor(() => expect(treeItem("other/other.tex")).not.toBeNull());
     await act(async () => resolveOld(files));
-    expect(treeItem("main.tex")).toBeNull();
-    expect(treeItem("other.tex")).not.toBeNull();
+    expect(treeItem("paper/main.tex")).toBeNull();
+    expect(treeItem("other/other.tex")).not.toBeNull();
   });
 
   it("reopens the folders the last session left open, keeping each project's folders to itself", async () => {
@@ -166,18 +176,34 @@ describe("ProjectFileTree", () => {
     // back — a mismatch here silently collapses everyone's tree on restart.
     expandSections();
     const { rerenderWith } = renderTree();
-    await waitFor(() => expect(treeItem("sections/intro.tex")).not.toBeNull());
+    await waitFor(() => expect(treeItem("paper/sections/intro.tex")).not.toBeNull());
 
     rerenderWith({ projectKey: "/tmp/other" });
 
-    await waitFor(() => expect(treeItem("sections/intro.tex")).toBeNull());
-    expect(treeItem("sections/")).not.toBeNull();
+    await waitFor(() => expect(treeItem("paper/sections/intro.tex")).toBeNull());
+    expect(treeItem("paper/sections/")).not.toBeNull();
+  });
+
+  it("opens a folder linked while the window is open, so the file it was linked for shows", async () => {
+    localStorage.setItem(expansionKey("/tmp/paper"), JSON.stringify(["paper"]));
+    const { rerenderWith } = renderTree();
+    await findTreeItem("paper/main.tex");
+
+    vi.mocked(invoke).mockImplementation(async (command) => (
+      command === "list_linked_project_files"
+        ? [{ path: "/tmp/other", name: "other", missing: false, files: [textFile("chapter.tex")] }]
+        : []
+    ));
+    rerenderWith({ linkedRoots: ["/tmp/other"] });
+
+    // Nothing was remembered about the new root row, so it opens itself.
+    await findTreeItem("other/chapter.tex");
   });
 
   it("keeps open folders and the selection when a refresh brings files from disk", async () => {
     expandSections();
     const { rerenderWith } = renderTree({ activeFile: "sections/intro.tex" });
-    await waitFor(() => expect(treeItem("sections/intro.tex")).toHaveAttribute("data-item-selected", "true"));
+    await waitFor(() => expect(treeItem("paper/sections/intro.tex")).toHaveAttribute("data-item-selected", "true"));
 
     rerenderWith({ files: [
       { name: "figures", path: "figures", kind: "directory", children: [
@@ -188,38 +214,38 @@ describe("ProjectFileTree", () => {
       ...files.slice(1),
     ] });
 
-    await findTreeItem("sections/method.tex");
-    expect(treeItem("figures/")).not.toBeNull();
-    expect(treeItem("figures/a.png")).toBeNull();
-    expect(treeItem("sections/intro.tex")).toHaveAttribute("data-item-selected", "true");
+    await findTreeItem("paper/sections/method.tex");
+    expect(treeItem("paper/figures/")).not.toBeNull();
+    expect(treeItem("paper/figures/a.png")).toBeNull();
+    expect(treeItem("paper/sections/intro.tex")).toHaveAttribute("data-item-selected", "true");
   });
 
   it("leaves the list where the writer scrolled it when a refresh brings files", async () => {
     const data = { name: "data", path: "data", kind: "directory", children: Array.from({ length: 80 }, (_, index) => (
       textFile(`data/run-${String(index).padStart(2, "0")}.csv`)
     )) };
-    localStorage.setItem(expansionKey("/tmp/paper"), JSON.stringify(["data", "sections"]));
+    localStorage.setItem(expansionKey("/tmp/paper"), JSON.stringify(["paper", "paper/data", "paper/sections"]));
     const { rerenderWith } = renderTree({ files: [data, ...files], activeFile: "main.tex" });
-    await findTreeItem("data/run-00.csv");
+    await findTreeItem("paper/data/run-00.csv");
     // The open file comes into view once, when it opens; a refresh is no reason to move the list.
     // Focusing a row scrolls it into view too.
     const scrolls = vi.spyOn(FileTree.prototype, "scrollToPath");
     const focuses = vi.spyOn(FileTree.prototype, "focusPath");
     rerenderWith({ files: [data, ...files, textFile("notes.md")] });
-    await findTreeItem("notes.md");
+    await findTreeItem("paper/notes.md");
     expect(scrolls).not.toHaveBeenCalled();
     expect(focuses).not.toHaveBeenCalled();
     rerenderWith({ activeFile: "sections/intro.tex" });
-    await waitFor(() => expect(scrolls).toHaveBeenCalledWith("sections/intro.tex", expect.anything()));
+    await waitFor(() => expect(scrolls).toHaveBeenCalledWith("paper/sections/intro.tex", expect.anything()));
   });
 
   it("scrolls each row with the list in its own element, so the selection never fades between rows", async () => {
     const data = { name: "data", path: "data", kind: "directory", children: Array.from({ length: 80 }, (_, index) => (
       textFile(`data/run-${String(index).padStart(2, "0")}.csv`)
     )) };
-    localStorage.setItem(expansionKey("/tmp/paper"), JSON.stringify(["data"]));
+    localStorage.setItem(expansionKey("/tmp/paper"), JSON.stringify(["paper", "paper/data"]));
     renderTree({ files: [data, ...files], activeFile: "data/run-05.csv" });
-    const selected = await findTreeItem("data/run-05.csv");
+    const selected = await findTreeItem("paper/data/run-05.csv");
     await waitFor(() => expect(selected).toHaveAttribute("data-item-selected", "true"));
     const rows = () => new Map(Array.from(
       treeRoot()!.querySelectorAll<HTMLElement>('[data-file-tree-virtualized-sticky="true"] > button[data-item-path]'),
@@ -238,23 +264,23 @@ describe("ProjectFileTree", () => {
     await waitFor(() => expect([...rows().keys()].filter((path) => !before.has(path))).toHaveLength(4));
     const after = rows();
     const kept = [...before.keys()].filter((path) => after.has(path));
-    expect(kept).toContain("data/run-05.csv");
+    expect(kept).toContain("paper/data/run-05.csv");
     for (const path of kept) expect(after.get(path)).toBe(before.get(path));
-    expect(after.get("data/run-05.csv")).toHaveAttribute("data-item-selected", "true");
+    expect(after.get("paper/data/run-05.csv")).toHaveAttribute("data-item-selected", "true");
   });
 
   it("reads the hidden-files listing again on Refresh and when the window comes to the front", async () => {
     localStorage.setItem("lattice:show-hidden-files", "true");
     vi.mocked(invoke).mockResolvedValue(files);
     renderTree();
-    await findTreeItem("main.tex");
+    await findTreeItem("paper/main.tex");
     vi.mocked(invoke).mockResolvedValue([...files, textFile(".latexmkrc")]);
     act(() => requestProjectTreeRefresh());
-    await findTreeItem(".latexmkrc");
+    await findTreeItem("paper/.latexmkrc");
 
     vi.mocked(invoke).mockResolvedValue([...files, textFile(".latexmkrc"), textFile(".env")]);
     act(() => { window.dispatchEvent(new Event("focus")); });
-    await findTreeItem(".env");
+    await findTreeItem("paper/.env");
   });
 
   it("survives expansion state that is not a list of paths", async () => {
@@ -263,8 +289,8 @@ describe("ProjectFileTree", () => {
     localStorage.setItem(expansionKey("/tmp/paper"), "{oops");
     renderTree();
 
-    await waitFor(() => expect(treeItem("main.tex")).not.toBeNull());
-    expect(treeItem("sections/intro.tex")).toBeNull();
+    await waitFor(() => expect(treeItem("paper/main.tex")).not.toBeNull());
+    expect(treeItem("paper/sections/intro.tex")).toBeNull();
   });
 
   it("keeps a command-clicked multi-selection when the newest file opens, and deletes it as one action", async () => {
@@ -273,8 +299,8 @@ describe("ProjectFileTree", () => {
     // Opening a file re-renders with it active, the way App does.
     const view = renderTree({ onFile: vi.fn((path: string) => rerenderWith({ activeFile: path })) });
     rerenderWith = view.rerenderWith;
-    const main = await findTreeItem("main.tex");
-    const intro = await findTreeItem("sections/intro.tex");
+    const main = await findTreeItem("paper/main.tex");
+    const intro = await findTreeItem("paper/sections/intro.tex");
     fireEvent.click(main);
     fireEvent.click(intro, { metaKey: true });
 
@@ -291,14 +317,14 @@ describe("ProjectFileTree", () => {
   it("sets a .tex file as the main document from its menu, and checks the one that is", async () => {
     expandSections();
     const view = renderTree();
-    fireEvent.contextMenu(await findTreeItem("main.tex"));
+    fireEvent.contextMenu(await findTreeItem("paper/main.tex"));
     const current = await screen.findByRole("menuitemcheckbox", { name: "Set as main document" });
     expect(current).toHaveAttribute("aria-checked", "true");
     expect(current.querySelector("svg")).toHaveClass("lucide-check");
     fireEvent.click(current);
     expect(view.props.onSetMainDocument).not.toHaveBeenCalled();
 
-    fireEvent.contextMenu(await findTreeItem("sections/intro.tex"));
+    fireEvent.contextMenu(await findTreeItem("paper/sections/intro.tex"));
     const other = await screen.findByRole("menuitemcheckbox", { name: "Set as main document" });
     expect(other).toHaveAttribute("aria-checked", "false");
     fireEvent.click(other);
@@ -306,13 +332,13 @@ describe("ProjectFileTree", () => {
     expect(view.props.onSetMainDocument).toHaveBeenCalledTimes(1);
     // A default no one chose (the open file built it) can still be pinned.
     view.rerenderWith({ mainDocument: null });
-    fireEvent.contextMenu(await findTreeItem("main.tex"));
+    fireEvent.contextMenu(await findTreeItem("paper/main.tex"));
     const unchosen = await screen.findByRole("menuitemcheckbox", { name: "Set as main document" });
     expect(unchosen).toHaveAttribute("aria-checked", "false");
     fireEvent.click(unchosen);
     await waitFor(() => expect(view.props.onSetMainDocument).toHaveBeenCalledWith("main.tex"));
     // A folder is never compiled.
-    fireEvent.contextMenu(await findTreeItem("sections/"));
+    fireEvent.contextMenu(await findTreeItem("paper/sections/"));
     await screen.findByRole("menuitem", { name: "Rename" });
     expect(screen.queryByRole("menuitemcheckbox", { name: "Set as main document" })).toBeNull();
   });
@@ -321,10 +347,10 @@ describe("ProjectFileTree", () => {
     expandSections();
     vi.mocked(writeText).mockResolvedValue(undefined);
     renderTree();
-    fireEvent.contextMenu(await findTreeItem("sections/intro.tex"));
+    fireEvent.contextMenu(await findTreeItem("paper/sections/intro.tex"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Copy path" }));
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("/tmp/paper/sections/intro.tex"));
-    fireEvent.contextMenu(await findTreeItem("sections/intro.tex"));
+    fireEvent.contextMenu(await findTreeItem("paper/sections/intro.tex"));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Copy relative path" }));
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("sections/intro.tex"));
   });
@@ -332,7 +358,7 @@ describe("ProjectFileTree", () => {
   it("keeps a pressed row from scrolling itself into view, so a row cut off at the edge still opens", async () => {
     expandSections();
     const view = renderTree();
-    const intro = await findTreeItem("sections/intro.tex");
+    const intro = await findTreeItem("paper/sections/intro.tex");
     // The native focus scroll would recycle the virtualized rows between
     // mousedown and mouseup and send the click to the list instead.
     expect(fireEvent.mouseDown(intro, { button: 0 })).toBe(false);
@@ -352,11 +378,11 @@ describe("ProjectFileTree", () => {
         const height = Number.parseFloat(this.style.height) * zoom;
         return DOMRect.fromRect({ x: 0, y: 0, width, height });
       }
-      if (this.dataset.itemPath === "main.tex") return DOMRect.fromRect({ x: 20, y: 100, width: 250, height: 40 });
+      if (this.dataset.itemPath === "paper/main.tex") return DOMRect.fromRect({ x: 20, y: 100, width: 250, height: 40 });
       return DOMRect.fromRect();
     });
     renderTree();
-    const main = await findTreeItem("main.tex");
+    const main = await findTreeItem("paper/main.tex");
     const pointer = { pointerId: 1, pointerType: "mouse" };
     fireEvent.pointerDown(main, { ...pointer, button: 0, clientX: 60, clientY: 120 });
     fireEvent.pointerMove(main, { ...pointer, clientX: 60, clientY: 300 });
@@ -377,12 +403,12 @@ describe("ProjectFileTree", () => {
 
   it("copies a project file with Command-C/V instead of reading an image", async () => {
     const { props } = renderTree();
-    const main = await findTreeItem("main.tex");
+    const main = await findTreeItem("paper/main.tex");
     fireEvent.click(main);
     fireEvent.keyDown(main, { key: "c", metaKey: true });
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("/tmp/paper/main.tex"));
     vi.mocked(readText).mockResolvedValue("/tmp/paper/main.tex");
-    const folder = treeItem("sections/")!;
+    const folder = treeItem("paper/sections/")!;
     fireEvent.click(folder);
     fireEvent.keyDown(folder, { key: "v", metaKey: true });
     await waitFor(() => expect(props.onCopyEntries).toHaveBeenCalledWith(["main.tex"], "sections"));
@@ -397,12 +423,12 @@ describe("ProjectFileTree", () => {
   it("copies a folder only once when its child is also selected", async () => {
     expandSections();
     const { props } = renderTree();
-    fireEvent.click(await findTreeItem("sections/intro.tex"));
-    fireEvent.click(treeItem("sections/")!, { metaKey: true });
-    fireEvent.keyDown(treeItem("sections/")!, { key: "c", metaKey: true });
+    fireEvent.click(await findTreeItem("paper/sections/intro.tex"));
+    fireEvent.click(treeItem("paper/sections/")!, { metaKey: true });
+    fireEvent.keyDown(treeItem("paper/sections/")!, { key: "c", metaKey: true });
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("/tmp/paper/sections"));
     vi.mocked(readText).mockResolvedValue("/tmp/paper/sections");
-    const main = treeItem("main.tex")!;
+    const main = treeItem("paper/main.tex")!;
     fireEvent.click(main);
     fireEvent.keyDown(main, { key: "v", metaKey: true });
     await waitFor(() => expect(props.onCopyEntries).toHaveBeenCalledWith(["sections"], ""));
@@ -411,22 +437,22 @@ describe("ProjectFileTree", () => {
   it("clears the selection on a click in the empty space, so a new file goes to the root and the open file stays", async () => {
     expandSections();
     const view = renderTree();
-    const sections = await findTreeItem("sections/");
+    const sections = await findTreeItem("paper/sections/");
     fireEvent.click(sections);
     await waitFor(() => expect(sections).toHaveAttribute("data-item-selected", "true"));
     const emptySpace = treeRoot()!.querySelector<HTMLElement>('[data-file-tree-virtualized-scroll="true"]')!;
     fireEvent.click(emptySpace);
     await waitFor(() => expect(treeRoot()!.querySelector('[data-item-selected="true"]')).toBeNull());
     view.rerenderWith({ newEntryRequest: { type: "latex", serial: 1 } });
-    await findTreeItem("untitled.tex");
-    expect(treeItem("sections/untitled.tex")).toBeNull();
+    await findTreeItem("paper/untitled.tex");
+    expect(treeItem("paper/sections/untitled.tex")).toBeNull();
     expect(view.props.onFile).not.toHaveBeenCalled();
     expect(view.props.onAsset).not.toHaveBeenCalled();
   });
 
   it("renames the selected file with Enter and confirms from the rename input", async () => {
     const { props } = renderTree();
-    const main = await findTreeItem("main.tex");
+    const main = await findTreeItem("paper/main.tex");
     fireEvent.click(main);
     fireEvent.keyDown(main, { key: "Enter" });
     const input = await waitFor(() => {
@@ -455,7 +481,7 @@ describe("ProjectFileTree", () => {
     }],
   ])("pastes a clipboard image into %s", async (_case, paste) => {
     const { props } = renderTree();
-    await paste(await findTreeItem("sections/"));
+    await paste(await findTreeItem("paper/sections/"));
 
     await waitFor(() => expect(props.onPasteImage).toHaveBeenCalledWith("sections"));
   });

@@ -40,6 +40,17 @@ export type ProjectManifest = {
   grammarIgnoredRules?: string[];
   grammarIgnoredSentences?: string[];
   submissionItems?: SubmissionItem[];
+  /**
+   * Folders shown beside the project in the Project pane, as absolute paths.
+   * Their files open as `../<folder>/<path>` but never build: only files
+   * inside the project folder are build inputs.
+   */
+  linkedRoots?: string[];
+  /**
+   * Project paths removed from the Project pane (linked files as
+   * `../<folder>/<path>`). The files stay on disk and keep compiling.
+   */
+  removedFiles?: string[];
 };
 
 /**

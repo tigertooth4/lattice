@@ -53,6 +53,7 @@ mod index_sources;
 mod linked_bibliography;
 #[cfg(test)]
 mod linked_sources_tests;
+mod linked_roots;
 mod manifest;
 #[cfg(test)]
 mod manifest_reopen_tests;
@@ -141,6 +142,9 @@ pub use linked_bibliography::{
     read_bibliography_source, read_linked_bibliography, save_linked_bibliography,
     unlink_bibliography, LinkedBibliography,
 };
+pub use linked_roots::{
+    attach_linked_root, detach_linked_root, linked_root_trees, set_removed_files, LinkedRoot,
+};
 pub(crate) use manifest::ensure_ignore_line;
 pub use manifest::{
     choose_root_document, declares_document_class, folder_root, has_latexmkrc, latexmk_engine_arg,
@@ -159,6 +163,7 @@ pub use open_target::{
     KnownFolders, ResolvedOpenTarget, SharedFolderKind,
 };
 pub use paths::safe_path;
+pub use paths::climbs_outside;
 pub(crate) use paths::{creation_path, stays_inside};
 pub use pdf_copy::save_asset_copy;
 pub use references::references;
