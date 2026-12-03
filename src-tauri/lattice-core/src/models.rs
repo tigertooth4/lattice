@@ -70,6 +70,17 @@ pub struct ProjectManifest {
     /// Agent works in the project's own folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_folder: Option<String>,
+    /// Folders shown beside the project in the Project pane, as absolute
+    /// paths (`project/linked_roots.rs`). Their files open in the editor as
+    /// `../<folder>/<path>` but never build: only files inside the project
+    /// folder are build inputs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub linked_roots: Vec<String>,
+    /// Project paths the writer removed from the Project pane, relative to
+    /// the project root (linked files as `../<folder>/<path>`). The files
+    /// stay on disk and keep compiling; only the pane leaves them out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed_files: Vec<String>,
     /// Keys this build does not read, written back as they were: a newer
     /// Lattice's settings, or the term rules and English variant an earlier
     /// one's Terms panel kept here.

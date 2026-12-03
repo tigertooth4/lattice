@@ -468,6 +468,21 @@ describe("welcome screen", () => {
     expect(localStorage.getItem("lattice.author-name.v1")).toBe("Grace Hopper");
   });
 
+  it("records the compile engine a writer picks, so reopening the project never undoes it", async () => {
+    renderApp({
+      ...projectCommands(),
+      update_project_manifest: (patch) => ({ ...projectSnapshot().manifest, ...(patch as object) }),
+    });
+    await chooseProjectMenuItem("Settings");
+    await findSettingsDialog();
+    fireEvent.click(screen.getByRole("button", { name: "Editor & builds" }));
+    expect(await screen.findByLabelText("Compile engine")).toHaveTextContent("pdfLaTeX");
+    await chooseOption("Compile engine", "XeLaTeX");
+    // keepEngine locks the choice, or main.tex's % !TEX program would win on reopen.
+    await expectInvoked("update_project_manifest", { engine: "xelatex", keepEngine: true });
+    await waitFor(() => expect(screen.getByLabelText("Compile engine")).toHaveTextContent("XeLaTeX"));
+  });
+
   it("keeps automatic commits signed as Lattice whatever name signs comments", async () => {
     localStorage.setItem("lattice.author-name.v1", "Grace Hopper");
     renderOverleafPaper({

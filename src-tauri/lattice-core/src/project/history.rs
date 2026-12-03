@@ -7,7 +7,7 @@
 use super::bibliography_target::{unwritable_bibliography, writable_bibliography};
 use super::editor_save::{editor_save, EditorSave};
 use super::manifest::write_pretty_json;
-use super::paths::{is_plain_segment, safe_path, validate_transaction_path};
+use super::paths::{climbs_outside, is_plain_segment, linked_file, safe_path, validate_transaction_path};
 use crate::models::FileChange;
 use crate::project_fs::ProjectDir;
 use crate::util::err;
@@ -205,6 +205,9 @@ pub fn apply_editor_transaction(
     root: &Path, path: String, content: String, base_content: Option<String>,
     expected_content: Option<String>,
 ) -> Result<EditorWriteResult, String> {
+    if climbs_outside(&path) {
+        return save_linked_file(root, &path, content, base_content, expected_content);
+    }
     validate_transaction_path(&path)?;
     let current = current_text(&root.join(&path))?;
     if current.is_none() && base_content.is_some() {
@@ -234,6 +237,40 @@ pub fn apply_editor_transaction(
     Ok(EditorWriteResult {
         content: next,
         transaction_id: transaction.map(|record| record.id).unwrap_or_default(),
+        external_changes_merged,
+        had_conflicts,
+    })
+}
+
+/// A save into a linked root, addressed as `../<folder>/<path>`: the same
+/// three-way merge against the disk version as a project file, written
+/// atomically, but with no history record — undo, revert and the search index
+/// cover the project folder only.
+fn save_linked_file(
+    project_root: &Path, path: &str, content: String, base_content: Option<String>,
+    expected_content: Option<String>,
+) -> Result<EditorWriteResult, String> {
+    let linked = linked_file(project_root, path)?;
+    let current = current_text(&linked.target)?;
+    if current.is_none() && base_content.is_some() {
+        return Err(format!("Cannot save {path} because it was deleted outside the editor."));
+    }
+    let current_content = current.as_deref().unwrap_or_default();
+    let compare_and_swap = expected_content.is_some();
+    if expected_content.is_some_and(|expected| current.as_deref() != Some(expected.as_str())) {
+        return Err(format!(
+            "Cannot apply the live update because {path} changed outside live editing."
+        ));
+    }
+    let EditorSave { content: next, external_changes_merged, had_conflicts } =
+        editor_save(content, base_content, current_content, !compare_and_swap);
+    if current.as_deref() != Some(next.as_str()) {
+        let folder = ProjectDir::open(&linked.root)?;
+        folder.atomic_write(&linked.relative, next.as_bytes())?;
+    }
+    Ok(EditorWriteResult {
+        content: next,
+        transaction_id: String::new(),
         external_changes_merged,
         had_conflicts,
     })

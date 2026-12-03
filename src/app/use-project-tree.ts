@@ -29,6 +29,8 @@ import type { OpenDocuments } from "./use-open-documents";
 import type { useProjectLibrary } from "./use-project-library";
 import type { ProjectState, useProjectTreeWatch } from "./use-project-state";
 import { readImage } from "@tauri-apps/plugin-clipboard-manager";
+import { climbsOutside, displayDirectoryDocPath, treeRoots } from "../project/project-tree-roots";
+import { baseName } from "../lib/base-name";
 
 const loadWebview = () => import("@tauri-apps/api/webview");
 
@@ -403,8 +405,13 @@ export function useProjectTree(deps: ProjectTreeDeps) {
           // The Project tree takes any mix, Finder-style, into the folder
           // under the pointer ("" is the project root), as Import files…
           // does. Imported files land without opening; editor/canvas drops
-          // import and open instead.
-          void importEntries(event.payload.paths, targetDirectory);
+          // import and open instead. Tree rows show display paths
+          // (<root label>/<path>); imports take project-relative ones.
+          const importTarget = displayDirectoryDocPath(
+            targetDirectory, treeRoots(project.root, project.manifest.name, project.manifest.linkedRoots ?? []),
+          );
+          if (importTarget === null) showError(t`Files can only be imported into the project folder`);
+          else void importEntries(event.payload.paths, importTarget);
         } else if (dropKind === "source") {
           showError(t`Drop source files onto an editor or the Project pane`);
         } else if (dropKind === "mixed") {
@@ -619,11 +626,68 @@ export function useProjectTree(deps: ProjectTreeDeps) {
 
   const revealItem = useCallback(async (relativePath: string) => {
     if (!project) return;
-    await revealItemInDir(projectItemPath(project.root, relativePath)).catch((reason: unknown) => {
+    const linked = climbsOutside(relativePath) ? /^\.\.\/([^/]+)\/(.+)$/.exec(relativePath) : null;
+    const absolute = linked
+      ? (() => {
+        const folder = project.manifest.linkedRoots?.find((root) => baseName(root) === linked[1]);
+        return folder ? projectItemPath(folder, linked[2]) : null;
+      })()
+      : projectItemPath(project.root, relativePath);
+    if (!absolute) {
+      showError(t`Could not show that item.`);
+      return;
+    }
+    await revealItemInDir(absolute).catch((reason: unknown) => {
       const message = toMessage(reason);
       showError(t`Could not show that item. ${message}`);
     });
   }, [project, t]);
+
+  /** Show a folder outside the project beside it in the pane; its files open but never build. */
+  const attachLinkedRoot = useCallback(async () => {
+    if (!project) return;
+    const folder = await open({
+      directory: true,
+      multiple: false,
+      title: t`Choose a folder to show beside the project`,
+    }).catch((reason: unknown) => {
+      showError(toMessage(reason));
+      return null;
+    });
+    if (!folder) return;
+    await invoke("attach_linked_project_root", { projectRoot: project.root, folder })
+      .then(() => depsRef.current.library.refreshProject())
+      .catch((reason: unknown) => showError(toMessage(reason)));
+  }, [depsRef, project, t]);
+
+  /** Stop showing a linked folder beside the project; its files stay where they are. */
+  const detachLinkedRoot = useCallback((folder: string) => {
+    if (!project) return;
+    void invoke("detach_linked_project_root", { projectRoot: project.root, folder })
+      .then(() => depsRef.current.library.refreshProject())
+      .catch((reason: unknown) => showError(toMessage(reason)));
+  }, [depsRef, project]);
+
+  /** Hide files from the pane; they stay on disk and keep compiling. */
+  const removeFromProject = useCallback((paths: string[]) => {
+    if (!project || !paths.length) return;
+    const removed = project.manifest.removedFiles ?? [];
+    const next = [...new Set([
+      ...removed,
+      ...paths.map((path) => path.replace(/[\\/]+$/, "")).filter(Boolean),
+    ])];
+    void invoke("set_removed_project_files", { projectRoot: project.root, paths: next })
+      .then(() => depsRef.current.library.refreshProject())
+      .catch((reason: unknown) => showError(toMessage(reason)));
+  }, [depsRef, project]);
+
+  /** Bring every removed file back into the pane. */
+  const restoreRemovedFiles = useCallback(() => {
+    if (!project) return;
+    void invoke("set_removed_project_files", { projectRoot: project.root, paths: [] })
+      .then(() => depsRef.current.library.refreshProject())
+      .catch((reason: unknown) => showError(toMessage(reason)));
+  }, [depsRef, project]);
 
   return {
     assetImporting, assetDropTarget,
@@ -631,6 +695,7 @@ export function useProjectTree(deps: ProjectTreeDeps) {
     drops: { editor: editorDropActive, fileTarget: fileDropTargetActive, agentPanel: agentPanelDropActive },
     openFileFromClick, openAssetFromClick, beginFigureDrag, beginFileDrag,
     createEntry, deleteEntries, renameEntry, moveEntries, copyEntries, revealItem, chooseAssets, chooseFiles,
+    attachLinkedRoot, detachLinkedRoot, removeFromProject, restoreRemovedFiles,
     /** The answer an import is waiting on, for names its target already has. */
     importConflict,
     /** What the last import added, for the tree to select. */

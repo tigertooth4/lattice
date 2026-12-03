@@ -1555,6 +1555,10 @@ msgstr "不能把文件夹移到它自己里面"
 msgid "A folder named “{name}” already exists in Lattice Tutorials. Move it, then try again."
 msgstr "Lattice Tutorials 里已有名为“{name}”的文件夹，请先移走它再试"
 
+#: src/platform/host-errors-project.ts
+msgid "A folder named {name} is already shown. Rename or remove that one first."
+msgstr "名为 {name} 的文件夹已经显示。请先重命名或移除那个文件夹。"
+
 #: src/build/compile-explain.ts
 msgid "A group opened before this point is still open. Add the {BRACE_CLOSE} it is missing."
 msgstr "这之前打开的一个分组还没有关闭。补上缺少的 {BRACE_CLOSE}。"
@@ -1924,6 +1928,10 @@ msgstr "一次只能加一条"
 #: src/papers/bib-entry-detail.tsx
 msgid "Add field"
 msgstr "添加字段"
+
+#: src/project/project-file-tree.tsx
+msgid "Add folder to project…"
+msgstr "添加文件夹到项目…"
 
 #: src/project/submission-items.tsx
 msgid "Add items from"
@@ -3854,9 +3862,21 @@ msgstr "请选择包含 LaTeX 源文件的文件夹或 ZIP"
 msgid "Choose a folder outside the project for the export."
 msgstr "请为导出选择项目之外的文件夹。"
 
+#: src/platform/host-errors-project.ts
+msgid "Choose a folder that does not contain the project."
+msgstr "请选择一个不包含该项目的文件夹。"
+
 #: src/platform/host-errors-workspace.ts
 msgid "Choose a folder to extract the project into."
 msgstr "请选择要把项目解压到哪个文件夹"
+
+#: src/app/use-project-tree.ts
+msgid "Choose a folder to show beside the project"
+msgstr "选择要显示在项目旁的文件夹"
+
+#: src/platform/host-errors-project.ts
+msgid "Choose a folder."
+msgstr "请选择文件夹。"
 
 #: src/project/figure-inventory-dialog.tsx
 msgid "Choose a project image"
@@ -5160,10 +5180,6 @@ msgid "Could not read the arXiv title lookup: {error}"
 msgstr "无法读取 arXiv 标题检索结果：{error}"
 
 #: src/platform/host-errors-setup.ts
-msgid "Could not read the endpoint settings: {error}"
-msgstr "无法读取接口设置：{error}"
-
-#: src/platform/host-errors-setup.ts
 msgid "Could not read the TeX Live installer archive: {error}"
 msgstr "无法读取 TeX Live 安装程序压缩包：{error}"
 
@@ -5286,6 +5302,10 @@ msgstr "无法搜索 MiKTeX 组件：{error}"
 #: src/platform/host-errors-setup.ts
 msgid "Could not search the TeX Live repository: {error}"
 msgstr "无法搜索 TeX Live 组件仓库：{error}"
+
+#: src/app/use-project-tree.ts
+msgid "Could not show that item."
+msgstr "无法显示该项。"
 
 #: src/app/file-open-failure.ts
 #: src/app/use-project-tree.ts
@@ -6998,6 +7018,10 @@ msgstr "上传文件"
 msgid "Files"
 msgstr "文件"
 
+#: src/app/use-project-tree.ts
+msgid "Files can only be imported into the project folder"
+msgstr "只能把文件导入项目文件夹"
+
 #: src/platform/host-errors-workspace.ts
 msgid "Files cannot be moved across disks this way."
 msgstr "不能用这种方式跨磁盘移动文件"
@@ -7546,6 +7570,10 @@ msgstr "核实日期请填写到某一天"
 #: src/platform/host-errors-project.ts
 msgid "Give the deadline as a date and a time."
 msgstr "请填写截止日期和时间"
+
+#: src/platform/host-errors-setup.ts
+msgid "Give the endpoint a name of at most 80 characters."
+msgstr "请为接口填写不超过 80 个字符的名称。"
 
 #: src/trellis/trellis-build-sequence.tsx
 msgid "glossary"
@@ -8839,6 +8867,10 @@ msgstr "保留原值"
 msgid "Keep {current}"
 msgstr "保留 {current}"
 
+#: src/platform/host-errors-setup.ts
+msgid "Keep at most {count} endpoints."
+msgstr "最多保留 {count} 个接口。"
+
 #: src/editor/conflict-choices.ts
 #: src/project/import-conflict-dialog.tsx
 msgid "Keep both"
@@ -9136,6 +9168,10 @@ msgstr "LaTeX 组件已安装"
 #: src/app/use-tex-update-reminder.ts
 msgid "LaTeX setup"
 msgstr "LaTeX 设置"
+
+#: src/app/use-project-lifecycle.ts
+msgid "LaTeX source"
+msgstr "LaTeX 源文件"
 
 #: src/history/export-changes-dialog.tsx
 msgid "latexdiff is not installed. It comes with MacTeX; with BasicTeX, run “sudo tlmgr install latexdiff” in Terminal, then export again."
@@ -11661,6 +11697,11 @@ msgstr "打开一个文件以查看它的修订建议"
 msgid "Open a folder in this window"
 msgstr "在此窗口中打开文件夹"
 
+#: src/app/use-command-table.ts
+#: src/app/use-project-lifecycle.ts
+msgid "Open a LaTeX file"
+msgstr "打开 LaTeX 文件"
+
 #: src/app/use-project-lifecycle.ts
 msgid "Open a LaTeX project"
 msgstr "打开 LaTeX 项目"
@@ -11736,6 +11777,11 @@ msgstr "当前问题"
 #: src/project/project-dialogs.tsx
 msgid "Open folder"
 msgstr "打开文件夹"
+
+#: src/app/native-locale.ts
+msgctxt "macOS menu bar"
+msgid "Open Folder…"
+msgstr "打开文件夹…"
 
 #: src/overleaf/overleaf-project-picker.tsx
 #: src/project/project-dialogs.tsx
@@ -13788,6 +13834,14 @@ msgstr "删除接口"
 msgid "Remove entry"
 msgstr "删除文献"
 
+#: src/project/project-file-tree.tsx
+msgid "Remove folder from project"
+msgstr "从项目中移除此文件夹"
+
+#: src/project/project-file-tree.tsx
+msgid "Remove from project"
+msgstr "从项目中移除"
+
 #: src/editor/latex/highlight-palette.tsx
 msgid "Remove highlight"
 msgstr "移除高亮"
@@ -14384,6 +14438,10 @@ msgstr "恢复到 {restored}"
 #: src/history/versions-timeline.tsx
 msgid "Restore project to this version"
 msgstr "恢复此版"
+
+#: src/project/project-file-tree.tsx
+msgid "Restore removed files"
+msgstr "恢复已移除的文件"
 
 #: src/trellis/trellis-labels.ts
 msgid "Restore size"
@@ -16693,6 +16751,10 @@ msgstr "这个 Cookie 打不开 Overleaf 项目列表。请从已登录的浏览
 msgid "That didn’t work. Check the input and keychain access"
 msgstr "没成功，请检查输入和钥匙串权限"
 
+#: src/platform/host-errors-setup.ts
+msgid "That endpoint ID is not valid."
+msgstr "该接口 ID 无效。"
+
 #: src/platform/host-errors-workspace.ts
 msgid "That file is not part of this history entry."
 msgstr "该文件不属于这条历史记录"
@@ -16712,6 +16774,14 @@ msgstr "该文件或文件夹已不存在"
 #: src/platform/host-errors-project.ts
 msgid "That folder already exists and is not empty."
 msgstr "该文件夹已存在且不为空"
+
+#: src/platform/host-errors-project.ts
+msgid "That folder is inside the project, so its files are already shown."
+msgstr "该文件夹在项目内，其中的文件已经显示。"
+
+#: src/platform/host-errors-project.ts
+msgid "That folder is not shown beside this project."
+msgstr "该文件夹并未显示在此项目旁。"
 
 #: src/platform/host-errors-overleaf.ts
 msgid "That folder no longer exists. Choose another one."
@@ -16857,6 +16927,10 @@ msgstr "AI 助手暂不可用"
 #: src/platform/host-errors-setup.ts
 msgid "The agent service returned {status}."
 msgstr "AI 助手服务返回了 {status}"
+
+#: src/platform/host-errors-setup.ts
+msgid "The agent settings must be a JSON object."
+msgstr "Agent 设置必须是一个 JSON 对象。"
 
 #: src/agent/agent-environment.ts
 msgid "The agent still uses the proxy it started with. Restarting it stops any running turns."
@@ -17231,8 +17305,8 @@ msgid "The endpoint said: {detail}"
 msgstr "接口返回：{detail}"
 
 #: src/platform/host-errors-setup.ts
-msgid "The endpoint settings file is not valid JSON."
-msgstr "接口设置文件不是有效的 JSON。"
+msgid "The endpoint settings file is not valid."
+msgstr "接口设置文件无效。"
 
 #: src/platform/host-errors-setup.ts
 msgid "The endpoint settings worker stopped."

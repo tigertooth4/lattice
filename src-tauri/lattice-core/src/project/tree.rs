@@ -1,7 +1,7 @@
 //! What a project folder contains: the file tree each view shows, content
 //! classification, and reading text files.
 
-use super::paths::{extension, safe_path};
+use super::paths::{editor_path, extension};
 use crate::models::FileNode;
 use crate::util::err;
 use serde::Serialize;
@@ -480,7 +480,7 @@ const NOT_EDITABLE: &str =
     "This is a binary or unsupported file and cannot be opened in the source editor.";
 
 pub fn read_file(root: &Path, relative: &str) -> Result<String, String> {
-    let path = safe_path(root, relative)?;
+    let path = editor_path(root, relative)?;
     // One read serves classification and content.
     // A tab, a restored workspace or a stale root can name a file a sync or
     // Finder removed; "No such file or directory (os error 2)" said neither which.
@@ -524,7 +524,7 @@ pub struct ProjectFileStat {
 }
 
 pub fn stat_file(root: &Path, relative: &str) -> Result<ProjectFileStat, String> {
-    let path = safe_path(root, relative)?;
+    let path = editor_path(root, relative)?;
     if !path.is_file() {
         return Ok(ProjectFileStat { exists: false, mtime_ms: 0, size: 0, file_id: String::new() });
     }

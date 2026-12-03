@@ -1,7 +1,7 @@
 //! Binary project files: byte previews for figures and embedded HTML, and
 //! converting figures into formats LaTeX can include.
 
-use super::paths::{extension, safe_path, source_kind, NOT_FOUND};
+use super::paths::{editor_path, extension, safe_path, source_kind, NOT_FOUND};
 use super::tree::{
     classify_file_bytes, is_html_path, is_non_utf8_text, is_supported_asset, starts_as_text,
     too_large, ContentKind, MAX_CLASSIFIED_TEXT_BYTES, MAX_LOCAL_HTML_BYTES, NOT_UTF8,
@@ -42,7 +42,7 @@ pub(super) const FILE_CHANGED: &str = "This PDF changed on disk.";
 /// file replaced since then (or a link swapped in for it) is refused instead
 /// of being spliced into the open document.
 pub fn read_asset(root: &Path, relative: &str) -> Result<AssetPreview, String> {
-    let path = safe_path(root, relative)?;
+    let path = editor_path(root, relative)?;
     // SVG is the one supported image format whose bytes classify as text; it
     // is still a figure to preview, not a source file to open in an editor.
     let svg = path.extension().is_some_and(|value| value.eq_ignore_ascii_case("svg"));
@@ -120,7 +120,7 @@ pub fn read_asset(root: &Path, relative: &str) -> Result<AssetPreview, String> {
 pub fn read_asset_range(
     root: &Path, relative: &str, version: &str, start: u64, end: u64,
 ) -> Result<Vec<u8>, String> {
-    let path = safe_path(root, relative)?;
+    let path = editor_path(root, relative)?;
     if asset_mime_type(&path) != Some("application/pdf") {
         return Err("Only project PDFs are read in ranges.".to_string());
     }

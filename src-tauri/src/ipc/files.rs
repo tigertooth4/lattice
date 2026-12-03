@@ -23,6 +23,43 @@ pub async fn list_project_tree_with_hidden(
     .await
 }
 
+/// Show `path`, a folder outside the project, beside it in the Project pane.
+#[tauri::command]
+pub async fn attach_linked_project_root(
+    state: State<'_, AppState>, window: Window, project_root: String, path: String,
+) -> Result<models::ProjectManifest, String> {
+    let root = pinned_root(&state, &window, &project_root, "the folder could be linked")?;
+    run_blocking("Linked folder", move || project::attach_linked_root(&root, &path)).await
+}
+
+/// Stop showing a linked folder beside the project; its files stay on disk.
+#[tauri::command]
+pub async fn detach_linked_project_root(
+    state: State<'_, AppState>, window: Window, project_root: String, path: String,
+) -> Result<models::ProjectManifest, String> {
+    let root = pinned_root(&state, &window, &project_root, "the folder could be unlinked")?;
+    run_blocking("Linked folder", move || project::detach_linked_root(&root, &path)).await
+}
+
+/// The linked folders' trees, one root node's worth per folder.
+#[tauri::command]
+pub async fn list_linked_project_files(
+    state: State<'_, AppState>, window: Window, project_root: String, hidden: Option<bool>,
+) -> Result<Vec<project::LinkedRoot>, String> {
+    let root = pinned_root(&state, &window, &project_root, "the linked folders could be read")?;
+    let hidden = hidden.unwrap_or(false);
+    run_blocking("Linked folders", move || project::linked_root_trees(&root, hidden)).await
+}
+
+/// Replace the files the Project pane leaves out; nothing is deleted.
+#[tauri::command]
+pub async fn set_removed_project_files(
+    state: State<'_, AppState>, window: Window, project_root: String, paths: Vec<String>,
+) -> Result<models::ProjectManifest, String> {
+    let root = pinned_root(&state, &window, &project_root, "its file list could be updated")?;
+    run_blocking("Project file list", move || project::set_removed_files(&root, paths)).await
+}
+
 #[tauri::command]
 pub async fn stat_project_file(
     state: State<'_, AppState>, window: Window, path: String,

@@ -24,6 +24,7 @@ import { useLatestRef } from "../hooks/use-latest-ref";
 import { markGetStartedStep, TUTORIAL_VENUE } from "../onboarding/get-started-progress";
 import { loadWindowProjectGroup, windowProjects } from "./window-projects";
 import { useProjectTabTransfer } from "./project-tab-transfer";
+import { baseName } from "../lib/base-name";
 
 /** Asked only when the window already shows a project, so the question waits for the first switch. */
 const loadLeaveProject = () => import("./leave-project");
@@ -39,13 +40,35 @@ const NEW_WINDOW_FAILURE_PREFIX = "Could not open a new window";
 // eslint-disable-next-line lingui/no-unlocalized-strings -- matched against the backend's error text
 const OPEN_IN_ANOTHER_WINDOW = "already open in another Lattice window";
 
+/** `file` as a project-relative path when it lies inside `root`, else null.
+ * macOS may hand the picker `/tmp/...` for a root the backend canonicalized to
+ * `/private/tmp/...`, so both spellings on either side are tried. */
+function projectRelative(root: string, file: string): string | null {
+  const slash = (path: string) => path.replace(/\\/g, "/").replace(/\/+$/, "");
+  const unprivate = (path: string) => path.replace(/^\/private\//, "/");
+  const bases = [slash(root), unprivate(slash(root))];
+  const targets = [slash(file), unprivate(slash(file))];
+  for (const base of bases) {
+    for (const target of targets) {
+      if (target.startsWith(`${base}/`)) return target.slice(base.length + 1);
+    }
+  }
+  return null;
+}
+
+/** The folder a chosen file sits in: the project root File ▸ Open gives it. */
+function containingFolder(file: string): string {
+  const cut = Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\"));
+  return cut > 0 ? file.slice(0, cut) : file;
+}
+
 export type ProjectLifecycleDeps = {
   projectState: ProjectState;
-  documents: Pick<OpenDocuments, "claim" | "clear" | "flush" | "save" | "hasUnsavedEdits" | "enter" | "chooseMode" | "persistSession">;
+  documents: Pick<OpenDocuments, "claim" | "clear" | "flush" | "save" | "hasUnsavedEdits" | "enter" | "chooseMode" | "persistSession" | "openFile">;
   library: Pick<
     ReturnType<typeof useProjectLibrary>,
     "claimBibliographyRefresh" | "resetBibliographyIndex" | "applyCitations" | "applyReferences" | "failIndex" | "publishPapers"
-    | "failPapers"
+    | "failPapers" | "refreshProject"
   >;
   build: Pick<ReturnType<typeof useBuildPipeline>, "runBuild" | "resetForProject" | "building">;
   /** Forget the outgoing project's agent compile associations (and, on a switch, its queued build). */
@@ -310,7 +333,8 @@ export function useProjectLifecycle(deps: ProjectLifecycleDeps) {
     setBusyLabel(label);
     const outcome = await (async () => {
       if (!(await save()) || !await startProjectTransition()) return "refused";
-      await enterProject(await invoke<ProjectSnapshot>("open_project", { path }));
+      const snapshot = await invoke<ProjectSnapshot>("open_project", { path });
+      await enterProject(snapshot);
       return "entered";
     })().catch((reason: unknown) => {
       cancelProjectTransition();
@@ -365,13 +389,86 @@ export function useProjectLifecycle(deps: ProjectLifecycleDeps) {
     else await openInThisWindow(path);
   }, [openInThisWindow, openProjectWindow, project?.root]);
 
+  /// Show `folder` beside the project as another root of the panel (a linked
+  /// folder): its files open and save here, but only the project's own files
+  /// ever build. False when the folder could not be shown (nothing changes
+  /// then); a folder another window shows as its project raises that window.
+  const linkFolderRoot = useCallback(async (projectRoot: string, folder: string): Promise<boolean> => {
+    const elsewhere = await invoke<boolean>("project_shown_elsewhere", { path: folder }).catch(() => false);
+    if (elsewhere) {
+      await openProjectWindow(folder);
+      return false;
+    }
+    const attached = await invoke("attach_linked_project_root", { projectRoot, folder })
+      .then(() => true, (reason: unknown) => {
+        showError(toMessage(reason));
+        return false;
+      });
+    if (!attached) return false;
+    // The panel reads its roots from the manifest the backend just updated.
+    await depsRef.current.library.refreshProject();
+    return true;
+  }, [depsRef, openProjectWindow]);
+
+  /// ⇧⌘O: a folder. With nothing open it becomes this window's project; in a
+  /// project it is shown as another root of the panel (a linked folder) —
+  /// its files open here, its folder never builds. "Open a folder in this
+  /// window" asks to replace the project instead.
   const chooseExisting = useCallback(async (inThisWindow = false) => {
     const selected = await open({ directory: true, multiple: false, title: t`Open a LaTeX project` });
     if (!selected) return;
-    // Same rule as the recent-projects list: a window in use keeps the project
-    // it has, and the chosen one gets a window of its own unless asked for here.
-    await openExistingProject(String(selected), inThisWindow);
-  }, [openExistingProject, t]);
+    const folder = String(selected);
+    const shown = project?.root;
+    if (!shown || inThisWindow) {
+      // Same rule as the recent-projects list: a window in use keeps the project
+      // it has, and the chosen one gets a window of its own unless asked for here.
+      await openExistingProject(folder, inThisWindow);
+      return;
+    }
+    await linkFolderRoot(shown, folder);
+  }, [linkFolderRoot, openExistingProject, project?.root, t]);
+
+  /// File ▸ Open: a LaTeX file, from any folder. One inside this window's
+  /// project opens as a tab. One in another folder is shown beside the
+  /// project — its folder joins the panel's roots as a linked folder — and
+  /// opens as a tab of its own; it never compiles, only the project's own
+  /// files build.
+  const chooseFile = useCallback(async () => {
+    const selected = await open({
+      multiple: false,
+      title: t`Open a LaTeX file`,
+      filters: [{ name: t`LaTeX source`, extensions: ["tex"] }],
+    });
+    if (!selected) return;
+    const file = String(selected);
+    const shown = projectRef.current;
+    if (!shown) {
+      // Nothing open yet: the file's folder becomes this window's project.
+      const folder = containingFolder(file);
+      if (await openInThisWindow(folder)) {
+        const root = projectRef.current?.root;
+        const relative = root && projectRelative(root, file);
+        if (relative) void depsRef.current.documents.openFile(relative);
+      }
+      return;
+    }
+    const relative = projectRelative(shown.root, file);
+    if (relative) {
+      void depsRef.current.documents.openFile(relative);
+      return;
+    }
+    // Inside a linked folder already shown beside the project, or a new one.
+    const linkedRoot = (shown.manifest.linkedRoots ?? [])
+      .find((linked) => projectRelative(linked, file) !== null);
+    let folder = linkedRoot;
+    let linkedRelative = linkedRoot ? projectRelative(linkedRoot, file) : null;
+    if (!folder || !linkedRelative) {
+      folder = containingFolder(file);
+      if (!await linkFolderRoot(shown.root, folder)) return;
+      linkedRelative = null;
+    }
+    void depsRef.current.documents.openFile(`../${baseName(folder)}/${linkedRelative ?? baseName(file)}`);
+  }, [depsRef, linkFolderRoot, openInThisWindow, projectRef, t]);
 
   const createProject = useCallback(async () => {
     const parent = await open({ directory: true, multiple: false, title: t`Choose where to create the project` });
@@ -621,7 +718,7 @@ export function useProjectLifecycle(deps: ProjectLifecycleDeps) {
 
   return {
     launching, busyLabel, recentProjects: recents.projects, unopenedProject: recents.unopened, projectMenuOpen, setProjectMenuOpen, createForm, updateCreateForm,
-    startProjectTransition, cancelProjectTransition, revealNewProject, openExistingProject, chooseExisting, createProject,
+    startProjectTransition, cancelProjectTransition, revealNewProject, openExistingProject, chooseExisting, chooseFile, createProject,
     chooseRecentProject, openTutorialProject, importOverleafZip, clone, recentFinder, exportProjectZip, moveWorkspace,
     movingWorkspace, openInThisWindow, openProjectWindow, moveProjectTab,
   };

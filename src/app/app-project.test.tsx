@@ -77,7 +77,9 @@ describe("project tree and projects", () => {
 
   it("uses Pierre's default density, flattened folders, and Git decorations", async () => {
     localStorage.setItem("lattice:show-hidden-files", "true");
-    localStorage.setItem("lattice:expanded-directories:/tmp/lattice-paper", JSON.stringify(["chapters", "chapters/method"]));
+    localStorage.setItem("lattice:expanded-directories-v2:/tmp/lattice-paper", JSON.stringify([
+      "Lattice paper", "Lattice paper/chapters", "Lattice paper/chapters/method",
+    ]));
     const snapshot = projectSnapshot({
       rootDocuments: rootDocument("chapters/method/main.tex", "Main paper"),
       files: [
@@ -106,7 +108,7 @@ describe("project tree and projects", () => {
       ["component.tsx", "lattice-glyph-code"],
     ]) expect((await findProjectTreeItem(path)).querySelector("use")).toHaveAttribute("href", `#${icon}`);
     const folderRows = projectTreeRoot()?.querySelectorAll("[data-item-type='folder']");
-    expect(new Set(Array.from(folderRows ?? [], (row) => (row as HTMLElement).dataset.itemPath))).toEqual(new Set(["chapters/method/"]));
+    expect(new Set(Array.from(folderRows ?? [], (row) => (row as HTMLElement).dataset.itemPath))).toEqual(new Set(["Lattice paper/", "Lattice paper/chapters/method/"]));
     for (const trigger of projectTreeRoot()?.querySelectorAll("[data-type='context-menu-trigger']") ?? []) {
       expect(trigger).toHaveAttribute("data-visible", "false");
     }
@@ -232,7 +234,7 @@ describe("project tree and projects", () => {
     const snapshot = projectSnapshot({ files: [...fileNodes("main.tex", "draft.tex"), dirNode("sections", [dirNode("sections/drafts")])] });
     renderApp({ ...refreshableProject(snapshot), move_project_entry: "sections/draft.tex" });
     const source = await findProjectTreeItem("draft.tex");
-    dragTreeItem(source, await findInProjectTree('[data-item-flattened-subitem="sections/"]'));
+    dragTreeItem(source, await findInProjectTree('[data-item-flattened-subitem="Lattice paper/sections/"]'));
     await expectInvoked("move_project_entry", { path: "draft.tex", targetDirectory: "sections", projectRoot: ROOT });
   });
 
@@ -498,7 +500,7 @@ describe("project tree and projects", () => {
     await chooseNewDocument("New LaTeX file");
     const texName = await findProjectTreeRenameInput();
     // The draft wears its extension; only the name before it is selected.
-    expect(texName.closest("[data-item-path]")).toHaveAttribute("data-item-path", "chapters/untitled.tex");
+    expect(texName.closest("[data-item-path]")).toHaveAttribute("data-item-path", "Lattice paper/chapters/untitled.tex");
     expect(texName).toHaveValue("untitled.tex");
     await waitFor(() => expect([texName.selectionStart, texName.selectionEnd]).toEqual([0, "untitled".length]));
     fireEvent.input(texName, { target: { value: "methods" } });
@@ -509,7 +511,7 @@ describe("project tree and projects", () => {
     // Beside a selected file, in its folder; a canceled name writes nothing.
     await chooseNewDocument("New Markdown file");
     const markdownName = await findProjectTreeRenameInput();
-    expect(markdownName.closest("[data-item-path]")).toHaveAttribute("data-item-path", "chapters/untitled.md");
+    expect(markdownName.closest("[data-item-path]")).toHaveAttribute("data-item-path", "Lattice paper/chapters/untitled.md");
     fireEvent.keyDown(markdownName, { key: "Escape" });
     await waitFor(() => expect(projectTreeRoot()?.querySelector("[data-item-rename-input]")).toBeFalsy());
     expect(invokeCalls("create_project_entry")).toHaveLength(1);
@@ -530,7 +532,7 @@ describe("project tree and projects", () => {
 
     await chooseNewDocument("New LaTeX file");
     const name = await findProjectTreeRenameInput();
-    expect(name.closest("[data-item-path]")).toHaveAttribute("data-item-path", "chapters/untitled-2.tex");
+    expect(name.closest("[data-item-path]")).toHaveAttribute("data-item-path", "Lattice paper/chapters/untitled-2.tex");
     expect(name).toHaveValue("untitled-2.tex");
     await waitFor(() => expect([name.selectionStart, name.selectionEnd]).toEqual([0, "untitled-2".length]));
     fireEvent.keyDown(name, { key: "Enter" });

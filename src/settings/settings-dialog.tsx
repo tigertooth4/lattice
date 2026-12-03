@@ -96,6 +96,7 @@ export type SettingsDialogProps = DoctorSettingsProps & {
   project: ProjectSnapshot | null;
   onUpdateManifest: (patch: {
     engine?: string | null;
+    keepEngine?: boolean | null;
     trusted?: boolean | null;
     stopOnFirstError?: boolean | null;
     spellingWords?: string[] | null;
@@ -597,7 +598,7 @@ function EditorSettingsPane({ projectWordDraft, setProjectWordDraft, ...props }:
               description={t`A project latexmkrc overrides this`}
               value={props.project.manifest.engine ?? "pdf"}
               options={{ pdf: "pdfLaTeX", xelatex: "XeLaTeX", lualatex: "LuaLaTeX" }}
-              onChange={(engine) => props.onUpdateManifest({ engine })}
+              onChange={(engine) => props.onUpdateManifest({ engine, keepEngine: true })}
             />
             <SwitchField
               data-setting="shell-escape"

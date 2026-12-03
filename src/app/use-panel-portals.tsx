@@ -80,6 +80,10 @@ export function usePanelPortals({
     () => deletionProtectedPaths({ primaryBibliography }),
     [primaryBibliography],
   );
+  // Folders shown beside the project and the files hidden from its pane
+  // (manifest `linkedRoots`/`removedFiles`); both are display-only state.
+  const linkedRoots = useMemo(() => project?.manifest.linkedRoots ?? [], [project?.manifest.linkedRoots]);
+  const removedFiles = useMemo(() => project?.manifest.removedFiles ?? [], [project?.manifest.removedFiles]);
   // Panel action rows (Trellis tab-bar accessories): memoized, because App
   // re-renders on every keystroke and each row is a set of tooltip buttons.
   const { origin: synaraOrigin, permissionMode, autoModeAvailable, changePermissionMode } = synara;
@@ -131,6 +135,10 @@ export function usePanelPortals({
         .then(() => showNotice(i18n._(msg`Build now compiles ${path}.`)))
         .catch((reason) => showError(toMessage(reason)));
     },
+    onRemoveEntries: tree.removeFromProject,
+    onRestoreRemoved: tree.restoreRemovedFiles,
+    onDetachRoot: tree.detachLinkedRoot,
+    onAttachFolder: tree.attachLinkedRoot,
   });
   const paperLibraryHandlers = useStableHandlers({
     onReveal: tree.revealItem,
@@ -160,6 +168,9 @@ export function usePanelPortals({
           <ProjectFileTree
             key={project.root}
             projectKey={project.root}
+            projectName={project.manifest.name}
+            linkedRoots={linkedRoots}
+            removedFiles={removedFiles}
             searchOpen={projectSearchOpen}
             newEntryRequest={newEntry.request}
             revealRequest={tree.revealRequest}

@@ -65,6 +65,12 @@ export const PROJECT_HOST_ERRORS: readonly HostErrorEntry[] = [
   ["project_fs.rs", "Could not allocate a temporary project file.", () => t`Could not allocate a temporary project file.`],
   ["project_fs.rs", "Symbolic links cannot be moved or renamed.", () => t`Symbolic links cannot be moved or renamed.`],
   ["project/manifest.rs", "The selected path is not a folder.", () => t`The selected path is not a folder.`],
+  // Folders shown beside the project (project/linked_roots.rs)
+  ["project/linked_roots.rs", "Choose a folder.", () => t`Choose a folder.`],
+  ["project/linked_roots.rs", "That folder is inside the project, so its files are already shown.", () => t`That folder is inside the project, so its files are already shown.`],
+  ["project/linked_roots.rs", "Choose a folder that does not contain the project.", () => t`Choose a folder that does not contain the project.`],
+  ["project/linked_roots.rs", "A folder named {name} is already shown. Rename or remove that one first.", ([name]) => t`A folder named ${name} is already shown. Rename or remove that one first.`],
+  ["project/linked_roots.rs", "That folder is not shown beside this project.", () => t`That folder is not shown beside this project.`],
 
   // Creating, moving and deleting (project/entries.rs, project/create.rs)
   ["project/entries.rs", "Choose a source file or folder.", () => t`Choose a source file or folder.`],

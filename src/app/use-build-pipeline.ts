@@ -3,6 +3,7 @@ import { useLingui } from "@lingui/react/macro";
 import { invoke } from "@tauri-apps/api/core";
 import type { BuildResult } from "../app-types";
 import { toMessage } from "../app-utils";
+import { climbsOutside } from "../project/project-tree-roots";
 import { diagnosticsFingerprint, missingTexDependencyFile, type CompileDiagnostic } from "../build/compile-diagnostics";
 import { isMissingTexBuildError } from "../build/tex-setup";
 import { pdfBytesFingerprint } from "../pdf/pdf-bytes";
@@ -45,8 +46,14 @@ type RunningBuild = { settled: Promise<void>; revision: number };
 const SLOW_BUILD_MINUTES = 10;
 const SLOW_BUILD_NOTICE = "build-still-running";
 
-/** The open file as `build_project` and `clean_project` take it: a `.tex`, or nothing. */
-const openTexDocument = (file: string): string | null => (file.toLowerCase().endsWith(".tex") ? file : null);
+/**
+ * The open file as `build_project` and `clean_project` take it: a `.tex`, or
+ * nothing. A linked folder's file (`../<folder>/<path>`) never names the
+ * build's document: builds only ever run inside the project folder.
+ */
+const openTexDocument = (file: string): string | null => (
+  file.toLowerCase().endsWith(".tex") && !climbsOutside(file) ? file : null
+);
 
 /**
  * LaTeX builds and the PDF preview they feed: one build at a time with later

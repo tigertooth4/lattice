@@ -1,9 +1,11 @@
 // The harness's module mocks register as it loads: import it before anything it mocks.
-import { emitTauriEvent, expectInvoked, notesSnapshot, projectCommands, setAutoBuildMode } from "./app-test-utils";
+import { ROOT, emitTauriEvent, expectInvoked, fileNode, notesSnapshot, projectCommands, projectSnapshot, setAutoBuildMode } from "./app-test-utils";
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 import { appHarness } from "./app-test-mount";
 import { documentCanvas } from "./app-test-canvas";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const { renderApp } = appHarness({ documentCanvas });
 
@@ -26,6 +28,57 @@ describe("File menu", () => {
     await screen.findByRole("button", { name: "Switch project" });
     fireEvent.keyDown(window, { key: "n", metaKey: true, shiftKey: true });
     expect(await screen.findByRole("heading", { name: "Create a research project" })).toBeInTheDocument();
+  });
+
+  it("opens a LaTeX file from another folder beside the project, without compiling it", async () => {
+    setAutoBuildMode("manual");
+    const linked = projectSnapshot({ linkedRoots: ["/tmp/other"] });
+    renderApp({
+      ...projectCommands(),
+      project_shown_elsewhere: false,
+      attach_linked_project_root: linked.manifest,
+      refresh_project: linked,
+      list_linked_project_files: () => [
+        { path: "/tmp/other", name: "other", missing: false, files: [fileNode("chapter.tex")] },
+      ],
+    });
+    await screen.findByRole("button", { name: "Switch project" });
+    vi.mocked(open).mockResolvedValue("/tmp/other/chapter.tex");
+    emitTauriEvent("file-command", "open-file");
+    // The file's folder joins the panel beside the project; the window keeps
+    // its project and opens the file as a tab of its own, read from the
+    // linked folder — only the project's own files ever build.
+    await expectInvoked("attach_linked_project_root", { projectRoot: ROOT, folder: "/tmp/other" });
+    await expectInvoked("read_project_file", { path: "../other/chapter.tex", projectRoot: ROOT });
+    expect(invoke).not.toHaveBeenCalledWith("open_project_window", expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith("open_project", expect.anything());
+    // Only the project's own files build: the linked file is never a build input.
+    expect(invoke).not.toHaveBeenCalledWith("build_project", expect.objectContaining({ documentPath: "../other/chapter.tex" }));
+  });
+
+  it("opens a file of the project this window shows as a tab, not a second window", async () => {
+    renderApp(projectCommands());
+    await screen.findByRole("button", { name: "Switch project" });
+    vi.mocked(open).mockResolvedValue(`${ROOT}/chapter.tex`);
+    emitTauriEvent("file-command", "open-file");
+    await expectInvoked("read_project_file", { path: "chapter.tex", projectRoot: ROOT });
+    expect(invoke).not.toHaveBeenCalledWith("open_project_window", expect.anything());
+  });
+
+  it("opens a file already shown beside the project without attaching its folder again", async () => {
+    const linked = projectSnapshot({ linkedRoots: ["/tmp/other"] });
+    renderApp({
+      ...projectCommands(linked),
+      list_linked_project_files: () => [
+        { path: "/tmp/other", name: "other", missing: false, files: [fileNode("chapter.tex")] },
+      ],
+    });
+    await screen.findByRole("button", { name: "Switch project" });
+    // The picker may hand the canonical spelling of the linked folder.
+    vi.mocked(open).mockResolvedValue("/private/tmp/other/chapter.tex");
+    emitTauriEvent("file-command", "open-file");
+    await expectInvoked("read_project_file", { path: "../other/chapter.tex", projectRoot: ROOT });
+    expect(invoke).not.toHaveBeenCalledWith("attach_linked_project_root", expect.anything());
   });
 
   it("opens a project from Open Recent in its own window, as the switcher does", async () => {

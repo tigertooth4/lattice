@@ -2010,7 +2010,6 @@ describe("project tree and projects", () => {
   it.each([
     ["opens a recent project in its own window and leaves this one alone", "Overleaf paper", null, "/tmp/overleaf-paper"],
     ["gives a newly created project its own window when one is already open", "New project", "/tmp", "/tmp/new-paper"],
-    ["opens a folder chosen from the picker in its own window too", "Open another folder", "/tmp/other", "/tmp/other"],
   ] as const)("%s", async (_name, menuItem, chosenFolder, path) => {
     setAutoBuildMode("manual");
     if (menuItem === "Overleaf paper") {
@@ -2036,6 +2035,28 @@ describe("project tree and projects", () => {
     // The point of the feature: this window keeps the project and the buffer it
     // already had, rather than being taken over by the one just opened.
     expect(invoke).not.toHaveBeenCalledWith("open_project", { path });
+    expect(editorViewAt().state.doc.toString()).toBe("# Private draft");
+  });
+
+  it("shows a folder chosen from the picker beside the project, not in a window", async () => {
+    setAutoBuildMode("manual");
+    const notes = notesSnapshot();
+    const linked = { ...notes, manifest: { ...notes.manifest, linkedRoots: ["/tmp/other"] } };
+    renderApp({
+      ...projectCommands(notes, "# Private draft"),
+      project_shown_elsewhere: false,
+      attach_linked_project_root: linked.manifest,
+      refresh_project: linked,
+      list_linked_project_files: () => [{ path: "/tmp/other", name: "other", missing: false, files: [] }],
+    });
+    await expectEditorText("# Private draft");
+
+    vi.mocked(open).mockResolvedValue("/tmp/other");
+    await chooseProjectMenuItem("Open another folder");
+
+    // The folder joins the panel's roots; this window keeps its project.
+    await expectInvoked("attach_linked_project_root", { projectRoot: notes.root, folder: "/tmp/other" });
+    expect(invoke).not.toHaveBeenCalledWith("open_project_window", expect.anything());
     expect(editorViewAt().state.doc.toString()).toBe("# Private draft");
   });
 
@@ -2203,7 +2224,7 @@ describe("project tree and projects", () => {
     await waitFor(() => expect(projectTreeRoot()).not.toBeNull(), { timeout: 15000 });
     await chooseNewDocument("New presentation");
     const nameInput = await findProjectTreeRenameInput();
-    expect(nameInput.closest("[data-item-path]")).toHaveAttribute("data-item-path", "slides/untitled/");
+    expect(nameInput.closest("[data-item-path]")).toHaveAttribute("data-item-path", "Lattice paper/slides/untitled/");
     fireEvent.input(nameInput, { target: { value: "quarterly-review" } });
     fireEvent.keyDown(nameInput, { key: "Enter" });
     await expectInvoked("create_open_slide_deck", { deckId: "quarterly-review", projectRoot: ROOT });

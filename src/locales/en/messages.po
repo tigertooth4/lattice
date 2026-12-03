@@ -1555,6 +1555,10 @@ msgstr "A folder cannot be moved inside itself."
 msgid "A folder named “{name}” already exists in Lattice Tutorials. Move it, then try again."
 msgstr "A folder named “{name}” already exists in Lattice Tutorials. Move it, then try again."
 
+#: src/platform/host-errors-project.ts
+msgid "A folder named {name} is already shown. Rename or remove that one first."
+msgstr "A folder named {name} is already shown. Rename or remove that one first."
+
 #: src/build/compile-explain.ts
 msgid "A group opened before this point is still open. Add the {BRACE_CLOSE} it is missing."
 msgstr "A group opened before this point is still open. Add the {BRACE_CLOSE} it is missing."
@@ -1924,6 +1928,10 @@ msgstr "Add exactly one bibliography entry at a time."
 #: src/papers/bib-entry-detail.tsx
 msgid "Add field"
 msgstr "Add field"
+
+#: src/project/project-file-tree.tsx
+msgid "Add folder to project…"
+msgstr "Add folder to project…"
 
 #: src/project/submission-items.tsx
 msgid "Add items from"
@@ -3854,9 +3862,21 @@ msgstr "Choose a folder or ZIP containing LaTeX source files."
 msgid "Choose a folder outside the project for the export."
 msgstr "Choose a folder outside the project for the export."
 
+#: src/platform/host-errors-project.ts
+msgid "Choose a folder that does not contain the project."
+msgstr "Choose a folder that does not contain the project."
+
 #: src/platform/host-errors-workspace.ts
 msgid "Choose a folder to extract the project into."
 msgstr "Choose a folder to extract the project into."
+
+#: src/app/use-project-tree.ts
+msgid "Choose a folder to show beside the project"
+msgstr "Choose a folder to show beside the project"
+
+#: src/platform/host-errors-project.ts
+msgid "Choose a folder."
+msgstr "Choose a folder."
 
 #: src/project/figure-inventory-dialog.tsx
 msgid "Choose a project image"
@@ -5160,10 +5180,6 @@ msgid "Could not read the arXiv title lookup: {error}"
 msgstr "Could not read the arXiv title lookup: {error}"
 
 #: src/platform/host-errors-setup.ts
-msgid "Could not read the endpoint settings: {error}"
-msgstr "Could not read the endpoint settings: {error}"
-
-#: src/platform/host-errors-setup.ts
 msgid "Could not read the TeX Live installer archive: {error}"
 msgstr "Could not read the TeX Live installer archive: {error}"
 
@@ -5286,6 +5302,10 @@ msgstr "Could not search the MiKTeX packages: {error}"
 #: src/platform/host-errors-setup.ts
 msgid "Could not search the TeX Live repository: {error}"
 msgstr "Could not search the TeX Live repository: {error}"
+
+#: src/app/use-project-tree.ts
+msgid "Could not show that item."
+msgstr "Could not show that item."
 
 #: src/app/file-open-failure.ts
 #: src/app/use-project-tree.ts
@@ -6998,6 +7018,10 @@ msgstr "file upload"
 msgid "Files"
 msgstr "Files"
 
+#: src/app/use-project-tree.ts
+msgid "Files can only be imported into the project folder"
+msgstr "Files can only be imported into the project folder"
+
 #: src/platform/host-errors-workspace.ts
 msgid "Files cannot be moved across disks this way."
 msgstr "Files cannot be moved across disks this way."
@@ -7546,6 +7570,10 @@ msgstr "Give the checked date as a day."
 #: src/platform/host-errors-project.ts
 msgid "Give the deadline as a date and a time."
 msgstr "Give the deadline as a date and a time."
+
+#: src/platform/host-errors-setup.ts
+msgid "Give the endpoint a name of at most 80 characters."
+msgstr "Give the endpoint a name of at most 80 characters."
 
 #: src/trellis/trellis-build-sequence.tsx
 msgid "glossary"
@@ -8839,6 +8867,10 @@ msgstr "Keep"
 msgid "Keep {current}"
 msgstr "Keep {current}"
 
+#: src/platform/host-errors-setup.ts
+msgid "Keep at most {count} endpoints."
+msgstr "Keep at most {count} endpoints."
+
 #: src/editor/conflict-choices.ts
 #: src/project/import-conflict-dialog.tsx
 msgid "Keep both"
@@ -9136,6 +9168,10 @@ msgstr "LaTeX package installed"
 #: src/app/use-tex-update-reminder.ts
 msgid "LaTeX setup"
 msgstr "LaTeX setup"
+
+#: src/app/use-project-lifecycle.ts
+msgid "LaTeX source"
+msgstr "LaTeX source"
 
 #: src/history/export-changes-dialog.tsx
 msgid "latexdiff is not installed. It comes with MacTeX; with BasicTeX, run “sudo tlmgr install latexdiff” in Terminal, then export again."
@@ -11661,6 +11697,11 @@ msgstr "Open a file to see its suggestions"
 msgid "Open a folder in this window"
 msgstr "Open a folder in this window"
 
+#: src/app/use-command-table.ts
+#: src/app/use-project-lifecycle.ts
+msgid "Open a LaTeX file"
+msgstr "Open a LaTeX file"
+
 #: src/app/use-project-lifecycle.ts
 msgid "Open a LaTeX project"
 msgstr "Open a LaTeX project"
@@ -11736,6 +11777,11 @@ msgstr "Open finding"
 #: src/project/project-dialogs.tsx
 msgid "Open folder"
 msgstr "Open folder"
+
+#: src/app/native-locale.ts
+msgctxt "macOS menu bar"
+msgid "Open Folder…"
+msgstr "Open Folder…"
 
 #: src/overleaf/overleaf-project-picker.tsx
 #: src/project/project-dialogs.tsx
@@ -13788,6 +13834,14 @@ msgstr "Remove endpoint"
 msgid "Remove entry"
 msgstr "Remove entry"
 
+#: src/project/project-file-tree.tsx
+msgid "Remove folder from project"
+msgstr "Remove folder from project"
+
+#: src/project/project-file-tree.tsx
+msgid "Remove from project"
+msgstr "Remove from project"
+
 #: src/editor/latex/highlight-palette.tsx
 msgid "Remove highlight"
 msgstr "Remove highlight"
@@ -14384,6 +14438,10 @@ msgstr "Restore project to {restored}"
 #: src/history/versions-timeline.tsx
 msgid "Restore project to this version"
 msgstr "Restore project to this version"
+
+#: src/project/project-file-tree.tsx
+msgid "Restore removed files"
+msgstr "Restore removed files"
 
 #: src/trellis/trellis-labels.ts
 msgid "Restore size"
@@ -16693,6 +16751,10 @@ msgstr "That cookie did not open the Overleaf dashboard. Copy a fresh session co
 msgid "That didn’t work. Check the input and keychain access"
 msgstr "That didn’t work. Check the input and keychain access"
 
+#: src/platform/host-errors-setup.ts
+msgid "That endpoint ID is not valid."
+msgstr "That endpoint ID is not valid."
+
 #: src/platform/host-errors-workspace.ts
 msgid "That file is not part of this history entry."
 msgstr "That file is not part of this history entry."
@@ -16712,6 +16774,14 @@ msgstr "That file or folder no longer exists."
 #: src/platform/host-errors-project.ts
 msgid "That folder already exists and is not empty."
 msgstr "That folder already exists and is not empty."
+
+#: src/platform/host-errors-project.ts
+msgid "That folder is inside the project, so its files are already shown."
+msgstr "That folder is inside the project, so its files are already shown."
+
+#: src/platform/host-errors-project.ts
+msgid "That folder is not shown beside this project."
+msgstr "That folder is not shown beside this project."
 
 #: src/platform/host-errors-overleaf.ts
 msgid "That folder no longer exists. Choose another one."
@@ -16857,6 +16927,10 @@ msgstr "The agent service is unavailable."
 #: src/platform/host-errors-setup.ts
 msgid "The agent service returned {status}."
 msgstr "The agent service returned {status}."
+
+#: src/platform/host-errors-setup.ts
+msgid "The agent settings must be a JSON object."
+msgstr "The agent settings must be a JSON object."
 
 #: src/agent/agent-environment.ts
 msgid "The agent still uses the proxy it started with. Restarting it stops any running turns."
@@ -17231,8 +17305,8 @@ msgid "The endpoint said: {detail}"
 msgstr "The endpoint said: {detail}"
 
 #: src/platform/host-errors-setup.ts
-msgid "The endpoint settings file is not valid JSON."
-msgstr "The endpoint settings file is not valid JSON."
+msgid "The endpoint settings file is not valid."
+msgstr "The endpoint settings file is not valid."
 
 #: src/platform/host-errors-setup.ts
 msgid "The endpoint settings worker stopped."

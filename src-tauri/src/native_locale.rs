@@ -37,11 +37,12 @@ pub(crate) struct MenuLabels {
     show_all: String,
     quit: String,
     file: String,
-    /// File ▸ New Project, Open, Open Recent, Clone Repository, Open from
-    /// Overleaf, Import Overleaf ZIP, Export ZIP and Export for arXiv: the project title
-    /// menu's actions, which the page runs as its own commands
-    /// (src/app/use-command-table.ts).
+    /// File ▸ New Project, Open (a LaTeX file), Open Folder, Open Recent,
+    /// Clone Repository, Open from Overleaf, Import Overleaf ZIP, Export ZIP
+    /// and Export for arXiv: the project title menu's actions, which the page
+    /// runs as its own commands (src/app/use-command-table.ts).
     new_project: String,
+    open_file: String,
     open_folder: String,
     open_recent: String,
     clone_repository: String,
@@ -273,7 +274,8 @@ pub(crate) fn build_menu<R: Runtime>(
         true,
         &[
             &page_command("new-project", &labels.new_project, true, Some("CmdOrCtrl+Shift+N"))?,
-            &page_command("open-folder", &labels.open_folder, true, Some("CmdOrCtrl+O"))?,
+            &page_command("open-file", &labels.open_file, true, Some("CmdOrCtrl+O"))?,
+            &page_command("open-folder", &labels.open_folder, true, None)?,
             &open_recent,
             &PredefinedMenuItem::separator(app)?,
             &page_command("clone-repository", &labels.clone_repository, true, None)?,

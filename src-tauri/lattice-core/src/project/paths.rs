@@ -7,8 +7,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
-const OUTSIDE_PROJECT: &str = "The requested path is outside the project.";
-
+pub(crate) const OUTSIDE_PROJECT: &str = "The requested path is outside the project.";
 /// A path that is not there, or whose folder is not.
 pub(crate) const NOT_FOUND: &str = "That file or folder no longer exists.";
 
@@ -32,6 +31,74 @@ pub(crate) fn creation_path(root: &Path, relative: &str) -> Result<PathBuf, Stri
 /// [`creation_path`], which keep refusing the link.
 pub(crate) fn linked_read_path(root: &Path, relative: &str) -> Result<PathBuf, String> {
     resolve_project_path(root, relative, Resolve::FollowFinalLink)
+}
+
+/// Whether `relative` starts by climbing out of the project (`../…`): the
+/// form every file of a linked root is addressed by. A path of this form can
+/// never name a project file, so builds and project operations that keep to
+/// project files reject it by this test alone.
+pub fn climbs_outside(relative: &str) -> bool {
+    matches!(Path::new(relative).components().next(), Some(Component::ParentDir))
+}
+
+/// Split a linked-root path `../<label>/<rest>` into the root's label (its
+/// folder name) and the forward-slashed path below the linked folder.
+/// `None` for anything else, including paths that climb further up.
+pub(crate) fn linked_parts(relative: &str) -> Option<(String, String)> {
+    let mut parts = Path::new(relative).components();
+    if !matches!(parts.next(), Some(Component::ParentDir)) {
+        return None;
+    }
+    let Some(Component::Normal(label)) = parts.next() else {
+        return None;
+    };
+    let mut rest = Vec::new();
+    for part in parts {
+        match part {
+            Component::Normal(name) => rest.push(name.to_string_lossy().into_owned()),
+            Component::CurDir => {}
+            _ => return None,
+        }
+    }
+    (!rest.is_empty()).then(|| (label.to_string_lossy().into_owned(), rest.join("/")))
+}
+
+/// A file of a linked root, as an editor path `../<label>/<rest>` resolves.
+pub(crate) struct LinkedFile {
+    /// The linked root's canonical folder.
+    pub root: PathBuf,
+    /// The file below that folder, forward-slashed.
+    pub relative: String,
+    pub target: PathBuf,
+}
+
+/// Resolve `../<label>/<rest>` through the manifest's linked roots: `label`
+/// must be the folder name of exactly one of them, kept unique when linked.
+pub(crate) fn linked_file(root: &Path, relative: &str) -> Result<LinkedFile, String> {
+    let (label, rest) =
+        linked_parts(relative).ok_or_else(|| OUTSIDE_PROJECT.to_string())?;
+    let linked = super::manifest::read_manifest(root)?.linked_roots;
+    let folder = linked
+        .iter()
+        .map(PathBuf::from)
+        .find(|folder| {
+            folder.file_name().and_then(|name| name.to_str()).is_some_and(|name| name == label)
+        })
+        .ok_or_else(|| OUTSIDE_PROJECT.to_string())?;
+    // Resolved again: the folder may have moved since it was linked.
+    let folder = folder.canonicalize().map_err(|_| NOT_FOUND.to_string())?;
+    let target = resolve_project_path(&folder, &rest, Resolve::Existing)?;
+    Ok(LinkedFile { root: folder, relative: rest, target })
+}
+
+/// Where an editor path resolves: a linked root's file when the path climbs
+/// out of the project (`../<label>/<rest>`, see [`linked_file`]), else a
+/// project file through [`safe_path`].
+pub(crate) fn editor_path(root: &Path, relative: &str) -> Result<PathBuf, String> {
+    if climbs_outside(relative) {
+        return Ok(linked_file(root, relative)?.target);
+    }
+    safe_path(root, relative)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

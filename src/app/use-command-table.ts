@@ -89,7 +89,7 @@ export type CommandTableDeps = {
   editorComments: Pick<EditorComments, "comments">;
   lifecycle: Pick<
     ReturnType<typeof useProjectLifecycle>,
-    | "recentProjects" | "unopenedProject" | "createForm" | "updateCreateForm" | "busyLabel" | "chooseExisting"
+    | "recentProjects" | "unopenedProject" | "createForm" | "updateCreateForm" | "busyLabel" | "chooseExisting" | "chooseFile"
     | "chooseRecentProject" | "exportProjectZip" | "importOverleafZip" | "openTutorialProject" | "moveWorkspace" | "clone"
     | "openInThisWindow" | "recentFinder"
   >;
@@ -136,7 +136,7 @@ export function useCommandTable({
   const { revealSourceInPdf } = syncTex;
   const { openFind: openProjectFind, openFindFor: openProjectFindFor, openReplace: openProjectReplace } = projectSearch;
   const {
-    recentProjects, createForm, updateCreateForm, busyLabel, chooseExisting, chooseRecentProject,
+    recentProjects, createForm, updateCreateForm, busyLabel, chooseExisting, chooseFile, chooseRecentProject,
     exportProjectZip, importOverleafZip, openTutorialProject, moveWorkspace, clone,
   } = lifecycle;
   const { overleafLink, overleafSyncing, overleafPickerOpen, setOverleafPickerOpen, openCurrentOverleafProject } = overleaf;
@@ -311,7 +311,8 @@ export function useCommandTable({
     { id: "export-arxiv", when: inProject, label: t`Export for arXiv…`, group: "project", run: () => setArxivExportOpen(true) },
     journalExportCommand({ projectRoot: project?.root ?? null, i18n, save }),
     { id: "new-project", label: t`New project`, group: "project", key: "n", shift: true, run: () => updateCreateForm({ open: true }) },
-    { id: "open-folder", label: t`Open another folder`, group: "project", key: "o", run: () => void chooseExisting() },
+    { id: "open-file", label: t`Open a LaTeX file`, group: "project", key: "o", run: () => void chooseFile() },
+    { id: "open-folder", label: t`Open another folder`, group: "project", run: () => void chooseExisting() },
     { id: "clone-repository", label: t`Clone a Git repository`, keywords: t({ message: "git clone GitHub GitLab", comment: "Search words for the Clone a Git repository command, space-separated" }), group: "project", run: clone.show },
     ...projectSwitchCommands({
       i18n, root: project?.root ?? null, lifecycle,

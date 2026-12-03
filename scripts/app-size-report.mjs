@@ -262,7 +262,12 @@ export async function createAppSizeReport(workspace = process.cwd()) {
 // Raised by 1 KB for format-on-save's line width and indent settings: their two
 // fields, hooks, English/Chinese labels and search entries brought the local
 // build to 1,477,413 bytes, 514 over; ~500 bytes remain for release drift.
-const EAGER_JS_BUDGET_BYTES = Math.floor(1.4 * 1024 * 1024) + 7_357 + 2_048 + 1_024 + 1_024;
+// Raised by 6 KB for the project panel (several projects open side by side,
+// folders linked beside one, files removed without deleting them) and the
+// endpoint settings page: the tree, its root helpers and the linked-folder
+// hooks are eager, and the local build now measures 1,483,469 bytes, 4,010
+// over; ~2 KB remain for release drift.
+const EAGER_JS_BUDGET_BYTES = Math.floor(1.4 * 1024 * 1024) + 7_357 + 2_048 + 1_024 + 1_024 + 6_144;
 // A perf-lab build (VITE_PERF_LAB=1, scripts/perf-lab.mjs) compiles in the
 // lab's hooks (~0.3 KB eager on 2026-11-04). They never ship, so they must not
 // spend the release budget: a release at its limit would fail every lab build.

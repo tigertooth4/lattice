@@ -312,6 +312,8 @@ fn default_manifest_with_venue(name: &str, venue: Venue) -> ProjectManifest {
         grammar_ignored_sentences: Vec::new(),
         submission_items: Vec::new(),
         agent_folder: None,
+        linked_roots: Vec::new(),
+        removed_files: Vec::new(),
         unread: serde_json::Map::new(),
     }
 }

@@ -22,6 +22,8 @@ export type NativeMenuLabels = {
   file: string;
   /** File's project items: the project title menu's actions, run as this window's commands (use-command-table.ts). */
   newProject: string;
+  /** File ▸ Open… (⌘O), which opens a LaTeX file from any folder. */
+  openFile: string;
   openFolder: string;
   openRecent: string;
   cloneRepository: string;
@@ -112,7 +114,8 @@ export function nativeMenuLabels(): NativeMenuLabels {
     quit: i18n._(msg({ context: "macOS menu bar", message: `Quit ${name}` })),
     file: i18n._(msg({ context: "macOS menu bar", message: "File" })),
     newProject: i18n._(msg({ context: "macOS menu bar", message: "New Project…" })),
-    openFolder: i18n._(msg({ context: "macOS menu bar", message: "Open…" })),
+    openFile: i18n._(msg({ context: "macOS menu bar", message: "Open…" })),
+    openFolder: i18n._(msg({ context: "macOS menu bar", message: "Open Folder…" })),
     openRecent: i18n._(msg({ context: "macOS menu bar", message: "Open Recent" })),
     cloneRepository: i18n._(msg({ context: "macOS menu bar", message: "Clone Repository…" })),
     openFromOverleaf: i18n._(msg({ context: "macOS menu bar", message: "Open from Overleaf…" })),

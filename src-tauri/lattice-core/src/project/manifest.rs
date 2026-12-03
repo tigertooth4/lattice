@@ -272,8 +272,12 @@ fn apply_tex_magic_comments(root: &Path, manifest: &mut ProjectManifest) -> Resu
         }
     }
     if let Some(engine) = hints.engine.filter(|engine| *engine != manifest.engine) {
-        manifest.engine = engine;
-        changed = true;
+        // The writer chose an engine in Settings: that choice stands over any
+        // magic comment, so reopening a project never undoes it.
+        if !manifest.keep_engine {
+            manifest.engine = engine;
+            changed = true;
+        }
     }
     Ok(changed)
 }
@@ -754,5 +758,23 @@ mod tests {
         {
             assert_eq!(latexmk_engine_arg(engine), argument, "{engine}");
         }
+    }
+
+    #[test]
+    fn a_kept_engine_outlasts_magic_comments() {
+        let fixture = Fixture::folder("kept-engine", "paper");
+        fixture.write("main.tex", "% !TEX program = xelatex\n\\documentclass{article}\n");
+
+        // With no writer's choice, the magic comment picks the engine.
+        assert_eq!(open(&fixture.root).unwrap().manifest.engine, "xelatex");
+
+        // The engine Settings recorded stands when the project is reopened.
+        let mut manifest = read_manifest(&fixture.root).unwrap();
+        manifest.engine = "lualatex".into();
+        manifest.keep_engine = true;
+        write_manifest(&fixture.root, &manifest).unwrap();
+        let reopened = open(&fixture.root).unwrap();
+        assert_eq!(reopened.manifest.engine, "lualatex");
+        assert!(reopened.manifest.keep_engine);
     }
 }
