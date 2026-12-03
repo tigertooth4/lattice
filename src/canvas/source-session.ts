@@ -45,6 +45,8 @@ export type SourceSessionConfig = {
   path: string;
   /** Whether Harper checks this document's prose. */
   spellcheck: boolean;
+  /** Whether Enter after an unclosed `\begin{…}` adds its `\end{…}` and body line. */
+  autoCloseEnvironments: boolean;
   /** The optional Vim or Emacs keymap, once loaded. */
   keymap: readonly Extension[];
   /** A non-LaTeX document's language, once loaded. */
@@ -66,7 +68,8 @@ export type SourceSessionLive = {
 };
 
 export function sameSourceConfig(a: SourceSessionConfig, b: SourceSessionConfig): boolean {
-  return a.path === b.path && a.spellcheck === b.spellcheck && a.keymap === b.keymap && a.language === b.language
+  return a.path === b.path && a.spellcheck === b.spellcheck && a.autoCloseEnvironments === b.autoCloseEnvironments
+    && a.keymap === b.keymap && a.language === b.language
     && a.proofread === b.proofread && a.reviewBridge === b.reviewBridge && a.commentCards === b.commentCards;
 }
 
@@ -116,6 +119,7 @@ export function sourceSessionExtensions(config: SourceSessionConfig, live: Sourc
         live: data,
         currentPath: path,
         spellcheck,
+        autoCloseEnvironments: config.autoCloseEnvironments,
         texlab: true,
         loadReferenceImage: (imagePath) => live.props().bibliography.onLoadReferenceImage(imagePath),
         onGotoDefinition: (target) => navigation().onGotoDefinition(target),

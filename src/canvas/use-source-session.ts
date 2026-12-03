@@ -90,6 +90,7 @@ export function useSourceSession(props: DocumentCanvasProps, options: SourceSess
   const config: SourceSessionConfig = {
     path,
     spellcheck: props.preferences.editorSpellcheck && isHarperProseFilePath(path),
+    autoCloseEnvironments: props.preferences.autoCloseEnvironments,
     keymap,
     language,
     proofread: proofread.extension,

@@ -83,6 +83,18 @@ describe("prose spellcheck default", () => {
   );
 });
 
+describe("environment auto-close default", () => {
+  // On for fresh installs and for settings saved before the toggle existed;
+  // only an explicit opt-out turns it off.
+  it.each([[null, true], [{ editorFontSize: 16 }, true], [{ autoCloseEnvironments: false }, false]])(
+    "loads %j as %s",
+    (stored, enabled) => {
+      if (stored) localStorage.setItem(APPEARANCE_KEY, JSON.stringify(stored));
+      expect(loadAppearance().autoCloseEnvironments).toBe(enabled);
+    },
+  );
+});
+
 describe("tab style", () => {
   // Filled, the strip as it always was, unless the writer chose Outlined.
   it.each([[null, "filled"], [{ tabStyle: "outlined" }, "outlined"], [{ tabStyle: "pill" }, "filled"]])(

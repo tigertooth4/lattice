@@ -13,7 +13,7 @@ function sessionProps() {
     document: { activeFile: "notes.txt", editorKey: "notes", onCompletionActiveChange: vi.fn() },
     status: { buildDiagnostics: [], texlabDiagnostics: [] },
     review: { editorComments: [], overleafPresenceCursors: [], annotationRounds: new AnnotationRounds() },
-    preferences: { editorKeymap: "default", editorSpellcheck: false, spellingWords: [], grammarIgnores: [] },
+    preferences: { editorKeymap: "default", editorSpellcheck: false, autoCloseEnvironments: true, spellingWords: [], grammarIgnores: [] },
     bibliography: { indexPending: false, citationKeys: [] },
     navigation: { onEditorPosition: vi.fn(), onViewState: vi.fn() },
     selection: { setSelection: vi.fn() },

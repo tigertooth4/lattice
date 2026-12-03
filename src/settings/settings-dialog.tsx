@@ -482,6 +482,13 @@ function EditorSettingsPane({ projectWordDraft, setProjectWordDraft, ...props }:
           onChange={(editorSpellcheck) => props.setAppearance({ ...props.appearance, editorSpellcheck })}
         />
         <SwitchField
+          data-setting="auto-close-environments"
+          label={t`Auto-close environments`}
+          description={t`Enter after \\begin adds the matching \\end and opens the body line.`}
+          checked={props.appearance.autoCloseEnvironments}
+          onChange={(autoCloseEnvironments) => props.setAppearance({ ...props.appearance, autoCloseEnvironments })}
+        />
+        <SwitchField
           data-setting="format-on-save"
           label={t`Format LaTeX on save`}
           description={t`Align and indent .tex files with latexindent when saving.`}

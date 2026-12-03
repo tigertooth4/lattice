@@ -382,6 +382,7 @@ describe("welcome screen", () => {
 
   it.each([
     ["persists the editor spellcheck setting when it is turned off", "Editor & builds", "Check spelling", "editorSpellcheck"],
+    ["persists the environment auto-close setting when it is turned off", "Editor & builds", "Auto-close environments", "autoCloseEnvironments"],
     ["lets the user mute the small set of interface sounds", undefined, "Interface sounds", "interfaceSounds"],
   ])("%s", async (_name, section, label, setting) => {
     renderApp();

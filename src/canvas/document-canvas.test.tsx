@@ -176,6 +176,7 @@ function baseProps(): CanvasProps {
     },
     preferences: {
       projectRoot: "/tmp/project", locale: "en", theme: "light", editorKeymap: "default", editorSpellcheck: false,
+      autoCloseEnvironments: true,
       spellingWords: [], onAddSpellingWord: vi.fn(() => true), interactivePreviewsEnabled: false,
     },
     bibliography: {

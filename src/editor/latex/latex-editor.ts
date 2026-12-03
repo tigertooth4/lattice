@@ -4,7 +4,7 @@ import { insertNewlineKeepIndent } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { linter } from "@codemirror/lint";
 import { highlightSelectionMatches, openSearchPanel, replaceAll, search, searchKeymap } from "@codemirror/search";
-import { Prec, StateEffect, Transaction, type Extension, type Text } from "@codemirror/state";
+import { Prec, StateEffect, type Extension, type Text } from "@codemirror/state";
 import { EditorView, keymap, tooltips, ViewPlugin, type Command, type KeyBinding } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { PaperSummary } from "../../app-types";
@@ -31,6 +31,9 @@ import {
 import {
   beginEnvironmentClose, enclosingEnvironment, enclosingEnvironmentRange, environmentAt, matchingEnvironmentTarget,
 } from "./latex-environments";
+import { environmentNameLink } from "./latex-environment-link";
+import { environmentPairDelete } from "./latex-environment-pair-delete";
+import { addEnvironmentEnd, environmentAutoClose } from "./latex-environment-autoclose";
 import {
   citationCardAtCursor, citationTooltips, citationTooltipSpace, graphicsTooltips, referenceTooltips,
 } from "./latex-hover-cards";
@@ -132,17 +135,27 @@ export type LatexEditorOptions = {
   colorboxes?: boolean;
   /** Paint `\color` and `\textcolor` text in its colour (`inlineColorPaint`). */
   inlineColors?: boolean;
+  /**
+   * Whether an unclosed `\begin{…}` gets its `\end{…}` and body line
+   * (`latex-environment-autoclose.ts`). On by default; off, Enter only indents
+   * the new line and a typed `}` adds nothing.
+   */
+  autoCloseEnvironments?: boolean;
 };
 
 /**
  * Enter keeps the current line's indent rather than adding an indent unit:
  * that suits a programming language, not LaTeX prose inside
- * `\begin{document}`. Right after a `\begin{env}` it opens an indented body
- * line and writes the matching `\end{env}`, unless the environment is already
- * closed there, in which case it only indents the new line. On an `\item`
- * line it starts the next item, or leaves the list from an empty one.
+ * `\begin{document}`. Right after a `\begin{env}` it adds the matching
+ * `\end{env}` and, when its blinks end, an indented body line between them
+ * (`latex-environment-autoclose.ts`), unless the environment is already closed
+ * there, in which case it only indents the new line. On an `\item` line it
+ * starts the next item, or leaves the list from an empty one.
  */
-export function insertLatexNewline(view: EditorView): boolean {
+export function insertLatexNewline(
+  view: EditorView,
+  { autoCloseEnvironments = true }: { autoCloseEnvironments?: boolean } = {},
+): boolean {
   const { main } = view.state.selection;
   const line = view.state.doc.lineAt(main.from);
   const before = line.text.slice(0, main.from - line.from).replace(/[ \t]+$/, "");
@@ -152,16 +165,19 @@ export function insertLatexNewline(view: EditorView): boolean {
   if (item) return applyInputEdit(view, item, "input");
   if (!main.empty || !/\\begin\{[^}]+\}$/.test(before)) return insertNewlineKeepIndent(view);
   const indent = /^\s*/.exec(line.text)?.[0] ?? "";
-  const close = beginEnvironmentClose(before, view.state.doc, indent)
-    ?? { insert: `\n${indent}  `, cursorOffset: indent.length + 3 };
   // Trailing blanks after the `\begin{…}` would otherwise end up after the `\end{…}`.
   const from = line.from + before.length;
-  view.dispatch({
-    changes: { from, to: main.from, insert: close.insert },
-    selection: { anchor: from + close.cursorOffset },
-    scrollIntoView: true,
-    userEvent: "input",
-  });
+  const close = autoCloseEnvironments ? beginEnvironmentClose(before, view.state.doc, indent) : null;
+  if (close) {
+    addEnvironmentEnd(view, { at: from, to: main.from }, close, "input");
+  } else {
+    view.dispatch({
+      changes: { from, to: main.from, insert: `\n${indent}  ` },
+      selection: { anchor: from + indent.length + 3 },
+      scrollIntoView: true,
+      userEvent: "input",
+    });
+  }
   return true;
 }
 
@@ -438,9 +454,13 @@ export function latexEditorExtensions(options: LatexEditorOptions): Extension[] 
   };
   const reasons = currentPath ? citationReasons(live, currentPath) : null;
   const reasonsContext = reasons ? { currentPath, api: reasons.api } : undefined;
+  const autoClose = options.autoCloseEnvironments !== false;
   return [
     ...textEditorExtensions(options.spellcheck ? "latex" : false, options.live, options.onPasteImage, currentPath),
     highlightPaint({ boxes: options.colorboxes }),
+    environmentNameLink(),
+    environmentPairDelete(),
+    environmentAutoClose(),
     options.inlineColors ? inlineColorPaint() : [],
     reasons?.extension ?? [],
     citationTooltips(live, onGotoDefinition, reasonsContext),
@@ -496,7 +516,7 @@ export function latexEditorExtensions(options: LatexEditorOptions): Extension[] 
       },
     }),
     Prec.high(keymap.of([
-      { key: "Enter", run: insertLatexNewline },
+      { key: "Enter", run: (view) => insertLatexNewline(view, { autoCloseEnvironments: autoClose }) },
       { key: "Shift-Enter", run: insertNewlineKeepIndent },
     ])),
     // Typing a full `\cite{}` must compose with the pair inserted after
@@ -539,13 +559,9 @@ export function latexEditorExtensions(options: LatexEditorOptions): Extension[] 
       if (!update.docChanged || !typed || !empty) return;
       const before = textBefore(update.state, head, 120);
       const indent = /^\s*/.exec(update.state.doc.lineAt(head).text)?.[0] ?? "";
-      const close = beginEnvironmentClose(before, update.state.doc, indent);
+      const close = autoClose ? beginEnvironmentClose(before, update.state.doc, indent) : null;
       if (close) {
-        update.view.dispatch({
-          changes: { from: head, insert: close.insert },
-          selection: { anchor: head + close.cursorOffset },
-          annotations: Transaction.userEvent.of("input.type"),
-        });
+        addEnvironmentEnd(update.view, { at: head, to: head }, close, "input.type");
         return;
       }
       const line = update.state.doc.lineAt(head);

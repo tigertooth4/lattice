@@ -1861,6 +1861,55 @@ body > [role="tooltip"].univer-bg-gray-700 > div + div { display: none; }
   box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--hl) 75%, transparent);
 }
 .cm-hl-wrap { opacity: 0.45; }
+/* The partner name of the environment being renamed (latex-environment-link.ts):
+   tinted like a focused selection, but only a mark under the syntax colours —
+   the caret stays on the name the writer edits. */
+.cm-env-name-peer {
+  background: var(--code-selection-focused);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* The other half of a pair whose delimiter was just deleted
+   (latex-environment-pair-delete.ts): it blinks four times over the plugin's
+   1.2 s countdown, then goes with it. The shared reduced-motion policy
+   shortens the animation, leaving the tint steady until the deletion lands. */
+.cm-env-name-doomed {
+  background: var(--code-selection-focused);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  animation: cm-env-name-doom 1200ms linear 1;
+}
+@keyframes cm-env-name-doom {
+  0%, 12.4% { background: var(--code-selection-focused); }
+  12.5%, 24.9% { background: transparent; }
+  25%, 37.4% { background: var(--code-selection-focused); }
+  37.5%, 49.9% { background: transparent; }
+  50%, 62.4% { background: var(--code-selection-focused); }
+  62.5%, 74.9% { background: transparent; }
+  75%, 87.4% { background: var(--code-selection-focused); }
+  87.5%, 100% { background: transparent; }
+}
+/* The \end{…} an Enter just added (latex-environment-autoclose.ts): it blinks
+   three times over the plugin's 0.9 s countdown, then the body line opens
+   between it and the \begin. The shared reduced-motion policy shortens the
+   animation, leaving the tint steady until the body line arrives. */
+.cm-env-end-added {
+  background: var(--code-selection-focused);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  animation: cm-env-end-added 900ms linear 1;
+}
+@keyframes cm-env-end-added {
+  0%, 16.5% { background: var(--code-selection-focused); }
+  16.6%, 33.2% { background: transparent; }
+  33.3%, 49.8% { background: var(--code-selection-focused); }
+  49.9%, 66.5% { background: transparent; }
+  66.6%, 83.1% { background: var(--code-selection-focused); }
+  83.2%, 100% { background: transparent; }
+}
 .cm-hl-swatch {
   display: inline-block;
   inline-size: 0.72em;

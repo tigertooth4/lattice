@@ -2731,6 +2731,11 @@ msgctxt "macOS menu bar"
 msgid "Auto"
 msgstr "Auto"
 
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Auto-close environments"
+msgstr "Auto-close environments"
+
 #: src/editor/insert/table-generator-dialog.tsx
 msgid "Auto-detect"
 msgstr "Auto-detect"
@@ -6591,6 +6596,11 @@ msgstr "Enter a valid arXiv id or URL."
 #: src/pdf/pdf-overflow-menu.tsx
 msgid "Enter a zoom percentage"
 msgstr "Enter a zoom percentage"
+
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Enter after \\begin adds the matching \\end and opens the body line."
+msgstr "Enter after \\begin adds the matching \\end and opens the body line."
 
 #: src/platform/host-errors-papers.ts
 msgid "Enter an arXiv id, a DOI, a URL, or a paper title."

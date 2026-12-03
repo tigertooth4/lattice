@@ -477,6 +477,8 @@ export type AppearanceSettings = {
   proseLineHeight: number;
   editorKeymap: "default" | "vim" | "emacs";
   editorSpellcheck: boolean;
+  /** Whether typing a `\begin{…}` and Enter adds its `\end{…}` and body line (`latex-environment-autoclose.ts`). */
+  autoCloseEnvironments: boolean;
   interfaceSounds: boolean;
   /** The window corner or edge the notification stack stands in. */
   toastPosition: ToastPosition;
@@ -544,6 +546,7 @@ export function loadAppearance(): AppearanceSettings {
     proseLineHeight: PROSE_LINE_HEIGHT,
     editorKeymap: "default",
     editorSpellcheck: true,
+    autoCloseEnvironments: true,
     interfaceSounds: true,
     // Clear of the PDF toolbar and the build's diagnostics card, which share
     // the top right. A position the writer stored is kept.
@@ -583,6 +586,7 @@ export function loadAppearance(): AppearanceSettings {
       // document in another language is checked with that language's
       // dictionary instead of Harper (see document-spelling.ts).
       editorSpellcheck: value?.editorSpellcheck !== false,
+      autoCloseEnvironments: value?.autoCloseEnvironments !== false,
       interfaceSounds: value?.interfaceSounds !== false,
       toastPosition: oneOf(value?.toastPosition, TOAST_POSITIONS, defaults.toastPosition),
       hiddenTitlebarTools: Array.isArray(value?.hiddenTitlebarTools)

@@ -16,6 +16,7 @@ describe("settings search", () => {
   it.each([
     ["sound", ["interface-sounds"]],
     ["spell", ["spellcheck", "spelling-languages"]],
+    ["begin", ["auto-close-environments"]],
     ["keymap", ["editor-keymap"]],
     ["emacs", ["editor-keymap"]],
     ["xelatex", ["compile-engine"]],

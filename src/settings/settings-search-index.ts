@@ -70,6 +70,7 @@ export function useSettingsSearchIndex(hasProject: boolean, knownAuthorName: str
     { tab: "editor", place: editor, id: "editor-keymap", label: t`Editor keymap`, terms: `Vim Emacs ${t({ message: "shortcuts", comment: "Search words for the Editor keymap setting, space-separated" })}` },
     { tab: "editor", place: editor, id: "author-name", label: t`Your name`, terms: t`Comments`, description: t`Comments are signed ${knownAuthorName ?? ""}, from Git or Overleaf` },
     { tab: "editor", place: editor, id: "spellcheck", label: t`Check spelling`, terms: `${t`Check spelling in prose`} Harper Hunspell` },
+    { tab: "editor", place: editor, id: "auto-close-environments", label: t`Auto-close environments`, terms: "begin end environment latex", description: t`Enter after \\begin adds the matching \\end and opens the body line.` },
     { tab: "editor", place: editor, id: "format-on-save", label: t`Format LaTeX on save`, terms: "latexindent auto-format indentation", description: t`Align and indent .tex files with latexindent when saving.` },
     { tab: "editor", place: editor, id: "format-line-width", label: t`Line width`, terms: `${t`Format LaTeX on save`} latexindent wrap columns textWrap`, description: t`Break formatted text past this many characters. 0 leaves long lines alone.` },
     { tab: "editor", place: editor, id: "format-indent-width", label: t`Indent width`, terms: `${t`Format LaTeX on save`} latexindent indentation spaces`, description: t`Spaces each level of LaTeX is indented by.` },

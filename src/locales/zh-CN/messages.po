@@ -2731,6 +2731,11 @@ msgctxt "macOS menu bar"
 msgid "Auto"
 msgstr "自动"
 
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Auto-close environments"
+msgstr "自动补全环境"
+
 #: src/editor/insert/table-generator-dialog.tsx
 msgid "Auto-detect"
 msgstr "自动识别"
@@ -6591,6 +6596,11 @@ msgstr "请输入有效的 arXiv 编号或网址"
 #: src/pdf/pdf-overflow-menu.tsx
 msgid "Enter a zoom percentage"
 msgstr "输入缩放百分比"
+
+#: src/settings/settings-dialog.tsx
+#: src/settings/settings-search-index.ts
+msgid "Enter after \\begin adds the matching \\end and opens the body line."
+msgstr "输入 \\begin 后按回车，自动补上匹配的 \\end 并空出正文行。"
 
 #: src/platform/host-errors-papers.ts
 msgid "Enter an arXiv id, a DOI, a URL, or a paper title."

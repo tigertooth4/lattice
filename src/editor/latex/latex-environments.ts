@@ -8,7 +8,7 @@ const BEGIN_OR_END = /\\(begin|end)\{([A-Za-z*][A-Za-z0-9*]*)\}/g;
 
 type Span = { from: number; to: number };
 export type EnvironmentEvent = Span & { kind: "begin" | "end"; name: string };
-type EnvironmentPair = { name: string; begin: Span; end: Span };
+type EnvironmentPair = { name: string; begin: EnvironmentEvent; end: EnvironmentEvent };
 
 export function environmentEvents(text: string): EnvironmentEvent[] {
   return [...text.matchAll(BEGIN_OR_END)].map((match) => ({
@@ -22,6 +22,35 @@ export function environmentEvents(text: string): EnvironmentEvent[] {
 /** The `\begin{…}` or `\end{…}` delimiter under `position`. */
 export function environmentAt(text: string, position: number): EnvironmentEvent | null {
   return environmentEvents(text).find((event) => position >= event.from && position < event.to) ?? null;
+}
+
+export type EnvironmentName = Span & { kind: EnvironmentEvent["kind"]; name: string };
+
+function nameRange(event: EnvironmentEvent): Span {
+  return { from: event.from + (event.kind === "begin" ? "\\begin{".length : "\\end{".length), to: event.to - 1 };
+}
+
+/** The name text of the delimiter under `position`, when the position is between its braces. */
+export function environmentNameAt(text: string, position: number): EnvironmentName | null {
+  const event = environmentAt(text, position);
+  if (!event) return null;
+  const range = nameRange(event);
+  if (position < range.from || position > range.to) return null;
+  return { kind: event.kind, name: event.name, ...range };
+}
+
+/** The other delimiter of the pair `position` belongs to. */
+export function environmentPartnerEvent(text: string, position: number): EnvironmentEvent | null {
+  const current = environmentAt(text, position);
+  const pair = current && environmentPair(text, position);
+  if (!current || !pair) return null;
+  return current.kind === "begin" ? pair.end : pair.begin;
+}
+
+/** The name range of the other delimiter of the pair `position` belongs to. */
+export function environmentPartnerName(text: string, position: number): Span | null {
+  const partner = environmentPartnerEvent(text, position);
+  return partner && nameRange(partner);
 }
 
 /** Innermost \\begin/\\end pair that contains position (including the delimiters). */
@@ -84,6 +113,17 @@ export function renameEnvironmentAt(
   ];
 }
 
+/** A just-finished `\begin{…}`'s additions, at once or in the staged close. */
+export type EnvironmentClose = {
+  /** The whole block: the body line followed by the `\end{…}` line. */
+  insert: string;
+  cursorOffset: number;
+  /** The indented body line alone, added when a staged close settles. */
+  bodyLine: string;
+  /** The `\end{…}` line alone, added the moment the environment is closed. */
+  endLine: string;
+};
+
 /**
  * The body line and `\\end{…}` to add after a just-completed `\\begin{…}` that
  * ends `textBeforeCursor`, with the caret on the body line; `indent` is the
@@ -95,11 +135,13 @@ export function beginEnvironmentClose(
   textBeforeCursor: string,
   doc: Text,
   indent = "",
-): { insert: string; cursorOffset: number } | null {
+): EnvironmentClose | null {
   const name = /\\begin\{([A-Za-z*][A-Za-z0-9*]*)\}$/.exec(textBeforeCursor)?.[1];
   if (!name || !isUnbalanced(name, doc)) return null;
   const body = LIST_ENVIRONMENT.test(name) ? "\\item " : "";
-  return { insert: `\n${indent}  ${body}\n${indent}\\end{${name}}`, cursorOffset: 3 + indent.length + body.length };
+  const bodyLine = `\n${indent}  ${body}`;
+  const endLine = `\n${indent}\\end{${name}}`;
+  return { insert: bodyLine + endLine, cursorOffset: 3 + indent.length + body.length, bodyLine, endLine };
 }
 
 function isUnbalanced(name: string, doc: Text): boolean {
