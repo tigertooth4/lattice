@@ -14,7 +14,9 @@ const span = (source: string, text: string) => ({ from: source.indexOf(text), to
 
 describe("LaTeX environments", () => {
   it("auto-closes begin environments and skips existing ends", () => {
-    expect(closeAfter("\\begin{align}", "")).toEqual({ insert: "\n  \n\\end{align}", cursorOffset: 3 });
+    expect(closeAfter("\\begin{align}", "")).toEqual({
+      insert: "\n  \n\\end{align}", cursorOffset: 3, bodyLine: "\n  ", endLine: "\n\\end{align}",
+    });
     expect(closeAfter("\\begin{align}", "\n\\end{align}")).toBeNull();
     expect(closeAfter("\\begin{itemize}", "\n\\item a\n\\item b\n\\end{itemize}")).toBeNull();
     expect(closeAfter("\\begin{itemize}", "\n\\begin{itemize}\\end{itemize}")?.insert).toContain("\\end{itemize}");
@@ -23,8 +25,12 @@ describe("LaTeX environments", () => {
     expect(closeAfter("\\begin{itemize}", "\n% \\end{itemize}")?.insert).toContain("\\end{itemize}");
     expect(closeAfter("a \\\\% \\begin{itemize}\n\\begin{itemize}", "\n\\end{itemize}")).toBeNull();
     expect(closeAfter("\\begin{align*}", "")?.insert).toContain("\\end{align*}");
-    expect(closeAfter("  \\begin{itemize}", "", "  ")).toEqual({ insert: "\n    \\item \n  \\end{itemize}", cursorOffset: 11 });
-    expect(closeAfter("  \\begin{figure}", "", "  ")).toEqual({ insert: "\n    \n  \\end{figure}", cursorOffset: 5 });
+    expect(closeAfter("  \\begin{itemize}", "", "  ")).toEqual({
+      insert: "\n    \\item \n  \\end{itemize}", cursorOffset: 11, bodyLine: "\n    \\item ", endLine: "\n  \\end{itemize}",
+    });
+    expect(closeAfter("  \\begin{figure}", "", "  ")).toEqual({
+      insert: "\n    \n  \\end{figure}", cursorOffset: 5, bodyLine: "\n    ", endLine: "\n  \\end{figure}",
+    });
   });
 
   it("jumps between matching begin and end environments and renames the one under the cursor", () => {
