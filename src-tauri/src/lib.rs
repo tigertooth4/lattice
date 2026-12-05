@@ -11,6 +11,7 @@ mod app_restart;
 mod browser_host;
 mod desktop_window;
 mod ipc;
+mod latex_comment_menu;
 #[cfg(any(target_os = "linux", test))]
 mod linux_release_notice;
 mod mcp_host;
@@ -90,6 +91,7 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     if matches!(event, tauri::WindowEvent::Destroyed) {
         save_before_close::forget(window.app_handle(), window.label());
         window.state::<app_restart::AppRestart>().forget(window.label());
+        latex_comment_menu::forget(window.label());
         git::clone::cancel(window.label());
         // Its page never released its deck leases, which block other decks.
         window.state::<presentation::PresentationRuntime>().forget_page(window.label());
@@ -120,6 +122,8 @@ fn on_page_load<R: Runtime>(
         pdf_window::close_owned(webview.app_handle(), webview.label());
         // The new page enables saving before close again once it can.
         save_before_close::forget(webview.app_handle(), webview.label());
+        // Its editor reports the next menu state; the old page's is stale.
+        latex_comment_menu::forget(webview.label());
         git::clone::cancel(webview.label());
         if let Some(restart) = webview.try_state::<app_restart::AppRestart>() {
             restart.forget(webview.label());
@@ -320,6 +324,7 @@ pub fn run() {
             app_restart::set_agent_turn_running,
             app_restart::restart_impact,
             ipc::windows::set_window_material,
+            latex_comment_menu::set_latex_comment_menu,
             ipc::windows::title_bar_double_click,
             ipc::windows::sample_screen_color,
             pdf_window::open_pdf_window,

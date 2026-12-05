@@ -2,7 +2,7 @@
 
 #[cfg(windows)]
 use crate::window_placement;
-use crate::{open_slide_presenter, saved_downloads, title_bar};
+use crate::{latex_comment_menu, open_slide_presenter, saved_downloads, title_bar};
 use tauri::{AppHandle, WebviewWindow, WebviewWindowBuilder};
 
 /// A desktop workspace window: the launch window (`center`) or a project
@@ -26,6 +26,7 @@ pub(crate) fn workspace_window(
         });
     let builder = saved_downloads::report_saved(if center { builder.center() } else { builder });
     let window = title_bar::overlay(builder).build()?;
+    latex_comment_menu::install(&window);
     #[cfg(windows)]
     window_placement::keep_reachable(&window);
     Ok(window)

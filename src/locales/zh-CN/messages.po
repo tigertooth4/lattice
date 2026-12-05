@@ -5028,11 +5028,6 @@ msgstr "已复制"
 msgid "Copy"
 msgstr "复制"
 
-#: src/editor/latex/latex-comment-menu.ts
-msgctxt "macOS menu bar"
-msgid "Copy"
-msgstr "拷贝"
-
 #: src/papers/add-papers-sheet.tsx
 msgid "Copy {command}"
 msgstr "复制 {command}"
@@ -5838,11 +5833,6 @@ msgstr "自定义高亮颜色"
 #: src/settings/terminal-settings-pane.tsx
 msgid "Custom…"
 msgstr "自定义…"
-
-#: src/editor/latex/latex-comment-menu.ts
-msgctxt "macOS menu bar"
-msgid "Cut"
-msgstr "剪切"
 
 #: src/components/ui/color-picker.tsx
 msgid "Cyan"
@@ -12224,11 +12214,6 @@ msgstr "当前问题"
 msgid "Open folder"
 msgstr "打开文件夹"
 
-#: src/app/native-locale.ts
-msgctxt "macOS menu bar"
-msgid "Open Folder…"
-msgstr "打开文件夹…"
-
 #: src/overleaf/overleaf-project-picker.tsx
 #: src/project/project-dialogs.tsx
 #: src/project/project-menu.tsx
@@ -13132,11 +13117,6 @@ msgstr "第 {run} 遍"
 #: src/settings/model-endpoint-settings.tsx
 msgid "Passed"
 msgstr "通过"
-
-#: src/editor/latex/latex-comment-menu.ts
-msgctxt "macOS menu bar"
-msgid "Paste"
-msgstr "粘贴"
 
 #: src/editor/insert/table-generator-dialog.tsx
 msgid "Paste cells or CSV"
