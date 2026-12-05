@@ -4667,6 +4667,10 @@ msgstr "Comment on selected Markdown"
 msgid "Comment or uncomment lines"
 msgstr "Comment or uncomment lines"
 
+#: src/editor/latex/latex-comment-menu.ts
+msgid "Comment out"
+msgstr "Comment out"
+
 #: src/app/use-editor-comments.ts
 msgid "Comment reopened"
 msgstr "Comment reopened"
@@ -5014,6 +5018,11 @@ msgstr "Copied"
 #: src/project/paper-library.tsx
 #: src/settings/mcp-host-section.tsx
 #: src/telemetry/toast-stack.tsx
+msgid "Copy"
+msgstr "Copy"
+
+#: src/editor/latex/latex-comment-menu.ts
+msgctxt "macOS menu bar"
 msgid "Copy"
 msgstr "Copy"
 
@@ -5822,6 +5831,11 @@ msgstr "Custom highlight colour"
 #: src/settings/terminal-settings-pane.tsx
 msgid "Custom…"
 msgstr "Custom…"
+
+#: src/editor/latex/latex-comment-menu.ts
+msgctxt "macOS menu bar"
+msgid "Cut"
+msgstr "Cut"
 
 #: src/components/ui/color-picker.tsx
 msgid "Cyan"
@@ -13112,6 +13126,11 @@ msgstr "pass {run}"
 msgid "Passed"
 msgstr "Passed"
 
+#: src/editor/latex/latex-comment-menu.ts
+msgctxt "macOS menu bar"
+msgid "Paste"
+msgstr "Paste"
+
 #: src/editor/insert/table-generator-dialog.tsx
 msgid "Paste cells or CSV"
 msgstr "Paste cells or CSV"
@@ -19664,6 +19683,10 @@ msgstr "Unclosed display math {open}."
 #: src/editor/latex/math-region.ts
 msgid "Unclosed inline math {open}."
 msgstr "Unclosed inline math {open}."
+
+#: src/editor/latex/latex-comment-menu.ts
+msgid "Uncomment"
+msgstr "Uncomment"
 
 #: src/project/arxiv-export.ts
 msgid "Under arXiv’s size limit"
