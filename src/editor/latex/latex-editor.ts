@@ -28,6 +28,7 @@ import {
   sortSelectedLines, toggleLineComments, transformCase, wrapCommentRegion, wrapEnvironment, wrapRange,
   type CaseMode, type SelectionEdit, type TextEdit,
 } from "./latex-edits";
+import { latexCommentMenu } from "./latex-comment-menu";
 import {
   beginEnvironmentClose, enclosingEnvironment, enclosingEnvironmentRange, environmentAt, matchingEnvironmentTarget,
 } from "./latex-environments";
@@ -463,6 +464,7 @@ export function latexEditorExtensions(options: LatexEditorOptions): Extension[] 
     environmentAutoClose(),
     options.inlineColors ? inlineColorPaint() : [],
     reasons?.extension ?? [],
+    latexCommentMenu(),
     citationTooltips(live, onGotoDefinition, reasonsContext),
     referenceTooltips(live, options.loadReferenceImage, onGotoDefinition),
     options.loadReferenceImage ? graphicsTooltips(live, options.loadReferenceImage) : [],

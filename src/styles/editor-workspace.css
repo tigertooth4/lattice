@@ -1891,11 +1891,13 @@ body > [role="tooltip"].univer-bg-gray-700 > div + div { display: none; }
   75%, 87.4% { background: var(--code-selection-focused); }
   87.5%, 100% { background: transparent; }
 }
-/* The \end{…} an Enter just added (latex-environment-autoclose.ts): it blinks
-   three times over the plugin's 0.9 s countdown, then the body line opens
-   between it and the \begin. The shared reduced-motion policy shortens the
-   animation, leaving the tint steady until the body line arrives. */
-.cm-env-end-added {
+/* Three blinks over a 0.9 s countdown, one every 0.3 s: the \end{…} an Enter
+   just added (latex-environment-autoclose.ts) before the body line opens, and
+   the selection the right-click comment menu (latex-comment-menu.ts) is about
+   to prefix with `% ` or strip it from. The shared reduced-motion policy
+   shortens the animation, leaving the tint steady until the edit lands. */
+.cm-env-end-added,
+.cm-comment-blink {
   background: var(--code-selection-focused);
   border-radius: 2px;
   box-decoration-break: clone;

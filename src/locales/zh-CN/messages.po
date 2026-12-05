@@ -4541,6 +4541,10 @@ msgstr "评论所选"
 msgid "Comment or uncomment lines"
 msgstr "注释开关"
 
+#: src/editor/latex/latex-comment-menu.ts
+msgid "Comment out"
+msgstr "注释"
+
 #: src/app/use-editor-comments.ts
 msgid "Comment reopened"
 msgstr "评论已重新打开"
@@ -4846,6 +4850,7 @@ msgid "Copy"
 msgstr "复制"
 
 #: src/app/native-locale.ts
+#: src/editor/latex/latex-comment-menu.ts
 msgctxt "macOS menu bar"
 msgid "Copy"
 msgstr "拷贝"
@@ -5615,6 +5620,7 @@ msgid "Custom highlight colour"
 msgstr "自定义高亮颜色"
 
 #: src/app/native-locale.ts
+#: src/editor/latex/latex-comment-menu.ts
 msgctxt "macOS menu bar"
 msgid "Cut"
 msgstr "剪切"
@@ -12665,6 +12671,7 @@ msgid "Passed"
 msgstr "通过"
 
 #: src/app/native-locale.ts
+#: src/editor/latex/latex-comment-menu.ts
 msgctxt "macOS menu bar"
 msgid "Paste"
 msgstr "粘贴"
@@ -18994,6 +19001,10 @@ msgstr "独立公式 {open} 没有结束"
 #: src/editor/latex/math-region.ts
 msgid "Unclosed inline math {open}."
 msgstr "句中公式 {open} 没有结束"
+
+#: src/editor/latex/latex-comment-menu.ts
+msgid "Uncomment"
+msgstr "取消注释"
 
 #: src/project/arxiv-export.ts
 msgid "Under arXiv’s size limit"

@@ -4541,6 +4541,10 @@ msgstr "Comment on selected Markdown"
 msgid "Comment or uncomment lines"
 msgstr "Comment or uncomment lines"
 
+#: src/editor/latex/latex-comment-menu.ts
+msgid "Comment out"
+msgstr "Comment out"
+
 #: src/app/use-editor-comments.ts
 msgid "Comment reopened"
 msgstr "Comment reopened"
@@ -4846,6 +4850,7 @@ msgid "Copy"
 msgstr "Copy"
 
 #: src/app/native-locale.ts
+#: src/editor/latex/latex-comment-menu.ts
 msgctxt "macOS menu bar"
 msgid "Copy"
 msgstr "Copy"
@@ -5615,6 +5620,7 @@ msgid "Custom highlight colour"
 msgstr "Custom highlight colour"
 
 #: src/app/native-locale.ts
+#: src/editor/latex/latex-comment-menu.ts
 msgctxt "macOS menu bar"
 msgid "Cut"
 msgstr "Cut"
@@ -12665,6 +12671,7 @@ msgid "Passed"
 msgstr "Passed"
 
 #: src/app/native-locale.ts
+#: src/editor/latex/latex-comment-menu.ts
 msgctxt "macOS menu bar"
 msgid "Paste"
 msgstr "Paste"
@@ -18994,6 +19001,10 @@ msgstr "Unclosed display math {open}."
 #: src/editor/latex/math-region.ts
 msgid "Unclosed inline math {open}."
 msgstr "Unclosed inline math {open}."
+
+#: src/editor/latex/latex-comment-menu.ts
+msgid "Uncomment"
+msgstr "Uncomment"
 
 #: src/project/arxiv-export.ts
 msgid "Under arXiv’s size limit"

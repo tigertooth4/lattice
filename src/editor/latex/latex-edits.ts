@@ -85,6 +85,58 @@ export function wrapCommentRegion(text: string, from: number, to: number, style:
     : wrapRange(text, from, to, "\\iffalse\n", "\n\\fi", "  ");
 }
 
+/** The whole lines a selection touches, from the first line's start to the last line's end. */
+function lineBlock(text: string, from: number, to: number): { start: number; end: number } {
+  const start = text.lastIndexOf("\n", Math.max(0, from - 1)) + 1;
+  const lineEnd = text.indexOf("\n", to > from ? to - 1 : from);
+  return { start, end: lineEnd === -1 ? text.length : lineEnd };
+}
+
+/** Whether every non-blank line the selection touches already starts with `%`. */
+export function selectionIsCommented(text: string, from: number, to: number): boolean {
+  if (from === to) return false;
+  const { start, end } = lineBlock(text, from, to);
+  const lines = text.slice(start, end).split("\n").filter((line) => line.trim());
+  return lines.length > 0 && lines.every((line) => /^\s*%/.test(line));
+}
+
+/**
+ * Comment out exactly the selection: each touched line gets `% ` after its
+ * indent. Text before the selection on its first line stays above it; text
+ * after the selection on its last line moves to a new line below, so only the
+ * selected words end up commented. Whitespace-only remainders are absorbed
+ * into the commented lines instead of becoming blank lines of their own.
+ */
+export function commentSelection(text: string, from: number, to: number): SelectionEdit | null {
+  if (from === to) return null;
+  const { start, end } = lineBlock(text, from, to);
+  const lead = text.slice(start, from);
+  const trail = text.slice(to, end);
+  const splitLead = Boolean(lead.trim());
+  const splitTrail = Boolean(trail.trim());
+  const middle = text.slice(splitLead ? from : start, splitTrail ? to : end);
+  const commented = middle.split("\n").map((line) => {
+    if (!line.trim()) return line;
+    const indent = line.match(/^\s*/)![0];
+    return `${indent}% ${line.slice(indent.length)}`;
+  }).join("\n");
+  const before = splitLead ? `${lead}\n` : "";
+  const after = splitTrail ? `\n${trail}` : "";
+  const insert = before + commented + after;
+  if (insert === text.slice(start, end)) return null;
+  const cursorFrom = start + before.length;
+  return { from: start, to: end, insert, cursorFrom, cursorTo: cursorFrom + commented.length };
+}
+
+/** Strip the leading `%` (and one space) from every touched line. */
+export function uncommentSelection(text: string, from: number, to: number): SelectionEdit | null {
+  if (from === to) return null;
+  const { start, end } = lineBlock(text, from, to);
+  const block = text.slice(start, end);
+  const insert = block.split("\n").map((line) => line.replace(/^(\s*)%\s?/, "$1")).join("\n");
+  return insert === block ? null : { from: start, to: end, insert, cursorFrom: start, cursorTo: start + insert.length };
+}
+
 export function toggleLineComments(text: string, from: number, to: number): SelectionEdit {
   const start = text.lastIndexOf("\n", Math.max(0, from - 1)) + 1;
   const lineEnd = text.indexOf("\n", to > from ? to - 1 : from);
