@@ -25,6 +25,7 @@ mod macos_window;
 #[cfg(not(target_os = "macos"))]
 #[path = "macos_window_stub.rs"]
 mod macos_window;
+mod latex_comment_menu;
 mod native_app;
 mod native_locale;
 mod open_slide_presenter;
@@ -103,6 +104,7 @@ fn workspace_window(app: &AppHandle, label: &str, center: bool) -> tauri::Result
     traffic_lights::install_traffic_light_alignment(&window);
     macos_window::apply_window_material(&window, &macos_window::WindowMaterial::at_launch());
     macos_window::render_at_display_refresh_rate(&window);
+    latex_comment_menu::install(&window);
     #[cfg(all(feature = "perf-lab", target_os = "macos"))]
     perf_lab::tune_wkwebview(&window);
     Ok(window)
@@ -151,6 +153,7 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
         window.state::<app_restart::AppRestart>().forget(window.label());
         macos_window::clear_pdf_copy_text(window.label());
         macos_window::forget_window_material(window.label());
+        latex_comment_menu::forget(window.label());
         git::clone::cancel(window.label());
         // Its page never released its deck leases, which block other decks.
         window.state::<presentation::PresentationRuntime>().forget_page(window.label());
@@ -180,6 +183,8 @@ fn on_page_load<R: Runtime>(
         pdf_window::close_owned(webview.app_handle(), webview.label());
         // The new page enables saving before close again once it can.
         save_before_close::forget(webview.app_handle(), webview.label());
+        // Its editor reports the next menu state; the old page's is stale.
+        latex_comment_menu::forget(webview.label());
         git::clone::cancel(webview.label());
         if let Some(restart) = webview.try_state::<app_restart::AppRestart>() {
             restart.forget(webview.label());
@@ -403,6 +408,7 @@ pub fn run() {
             native_app::check_native_app,
             ipc::windows::set_window_material,
             ipc::windows::set_native_locale,
+            latex_comment_menu::set_latex_comment_menu,
             ipc::windows::native_edit_history,
             ipc::windows::align_traffic_lights,
             ipc::windows::title_bar_double_click,

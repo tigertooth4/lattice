@@ -1,18 +1,19 @@
 /**
- * The right-click menu on a non-empty selection in the LaTeX source: cut,
- * copy and paste (intercepting the context menu replaces the system WebView
- * menu, so the clipboard actions come along), then comment out or uncomment.
- * The comment edit lands only after the selection blinks three times, one
- * blink every 0.3 s — the same countdown the environment plugins keep.
+ * Comment out / uncomment from WebKit's own context menu: the system menu
+ * keeps its Cut/Copy/Paste and look-up items, and gains the two comment items
+ * natively while the focused selection can take them
+ * (src-tauri/src/latex_comment_menu.rs). This extension reports the
+ * selection's state and labels to the shell, and lands the chosen edit after
+ * the selection blinks three times, one blink every 0.3 s — the same
+ * countdown the environment plugins keep.
  */
 import { Annotation, StateEffect, Transaction, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { invoke } from "@tauri-apps/api/core";
 import { msg } from "@lingui/core/macro";
+import { subscribeTauriEvent } from "../../app/effect-helpers";
 import { i18n } from "../../i18n";
-import { floatingSurfaceClassName, menuContentClassName, menuItemClassName, menuViewportClassName } from "../../components/ui/menu-surface";
-import { popupMotionClassName } from "../../components/ui/popup-motion";
 import { prefersReducedMotion } from "../../lib/reduced-motion";
-import { element } from "../dom-utils";
 import { commentSelection, selectionIsCommented, uncommentSelection } from "./latex-edits";
 
 const BLINK_MS = 300;
@@ -22,32 +23,118 @@ const BLINK = Decoration.mark({ class: "cm-comment-blink" });
 
 /** The transaction that lands a comment edit after its blink countdown. */
 const commentLands = Annotation.define<boolean>();
-const showMenu = StateEffect.define<{ x: number; y: number }>();
 const startBlink = StateEffect.define<{ from: number; to: number; uncomment: boolean }>();
 
 type Pending = { from: number; to: number; uncomment: boolean; timer: number };
+type Choice = "comment" | "uncomment";
 
-class CommentMenu {
+/** The editor a native menu choice applies to; the menu only shows for the
+ * focused selection this names. */
+let target: EditorView | null = null;
+const pushed = new WeakMap<EditorView, string>();
+
+function menuLabels(): { commentLabel: string; uncommentLabel: string } {
+  return { commentLabel: i18n._(msg`Comment out`), uncommentLabel: i18n._(msg`Uncomment`) };
+}
+
+function selectionState(view: EditorView): { active: boolean; uncomment: boolean } {
+  const { from, to } = view.state.selection.main;
+  if (!view.hasFocus || from === to) return { active: false, uncomment: false };
+  const lineStart = view.state.doc.lineAt(from).from;
+  const lineEnd = view.state.doc.lineAt(to - 1).to;
+  const uncomment = selectionIsCommented(
+    view.state.doc.sliceString(lineStart, lineEnd),
+    from - lineStart,
+    to - lineStart,
+  );
+  return { active: true, uncomment };
+}
+
+/** Tell the shell what a native menu opened now would offer; repeated states are not resent. */
+function pushMenuState(view: EditorView): void {
+  const state = selectionState(view);
+  if (state.active) target = view;
+  else if (target === view) target = null;
+  const next = { ...state, ...menuLabels() };
+  const key = JSON.stringify(next);
+  if (pushed.get(view) === key) return;
+  pushed.set(view, key);
+  void invoke("set_latex_comment_menu", next).catch(() => undefined);
+}
+
+function landEdit(view: EditorView, entry: { from: number; to: number; uncomment: boolean }): void {
+  const text = view.state.doc.toString();
+  const edit = entry.uncomment
+    ? uncommentSelection(text, entry.from, entry.to)
+    : commentSelection(text, entry.from, entry.to);
+  if (!edit) return;
+  view.dispatch({
+    changes: { from: edit.from, to: edit.to, insert: edit.insert },
+    selection: { anchor: edit.cursorFrom, head: edit.cursorTo },
+    annotations: [commentLands.of(true), Transaction.userEvent.of("input.comment")],
+    scrollIntoView: true,
+  });
+  view.focus();
+}
+
+/** Land the chosen change on the selection the menu was opened for. */
+export function applyNativeCommentAction(choice: Choice): boolean {
+  const view = target;
+  if (!view || !view.dom.isConnected) return false;
+  const { from, to } = view.state.selection.main;
+  if (from === to) return false;
+  const entry = { from, to, uncomment: choice === "uncomment" };
+  if (prefersReducedMotion()) {
+    landEdit(view, entry);
+  } else {
+    // The countdown alternates selected and unselected; the selection itself
+    // goes, and the blinking mark stands in for it, so the off phase shows
+    // plain text instead of the selection layer (which the menu click leaves
+    // painted). The edit uses the range recorded above either way.
+    view.dispatch({ selection: { anchor: from }, effects: startBlink.of(entry) });
+  }
+  return true;
+}
+
+let listening = false;
+function listenForChoices(): void {
+  if (listening) return;
+  listening = true;
+  // One subscription per window process; the shell emits to this window only.
+  subscribeTauriEvent<string>("latex-comment-action", (choice) => {
+    if (choice === "comment" || choice === "uncomment") applyNativeCommentAction(choice);
+  });
+}
+
+let relabelling = false;
+function relabelOnLocaleChange(): void {
+  if (relabelling) return;
+  relabelling = true;
+  i18n.on("change", () => {
+    if (target) pushMenuState(target);
+  });
+}
+
+class CommentBlinks {
   decorations: DecorationSet = Decoration.none;
   private pending: Pending | null = null;
-  private menu: HTMLElement | null = null;
 
-  constructor(private readonly view: EditorView) {}
+  constructor(private readonly view: EditorView) {
+    listenForChoices();
+    relabelOnLocaleChange();
+    pushMenuState(view);
+  }
 
   update(update: ViewUpdate) {
     for (const transaction of update.transactions) {
       for (const effect of transaction.effects) {
-        if (effect.is(showMenu)) this.openMenu(effect.value.x, effect.value.y);
         if (effect.is(startBlink)) this.arm(effect.value);
       }
     }
     if (update.docChanged) {
       if (!update.transactions.some((transaction) => transaction.annotation(commentLands) === true)) this.cancel();
-      this.closeMenu();
-    } else if (update.selectionSet) {
-      this.cancel();
-      this.closeMenu();
     }
+    if (update.docChanged || update.selectionSet || update.focusChanged) pushMenuState(this.view);
     this.decorations = this.pending
       ? Decoration.set([BLINK.range(this.pending.from, this.pending.to)])
       : Decoration.none;
@@ -55,109 +142,19 @@ class CommentMenu {
 
   destroy() {
     this.cancel();
-    this.closeMenu();
+    if (target !== this.view) return;
+    target = null;
+    // The window must forget this editor even as the next tab mounts.
+    pushed.delete(this.view);
+    const next = { active: false, uncomment: false, ...menuLabels() };
+    void invoke("set_latex_comment_menu", next).catch(() => undefined);
   }
 
-  private openMenu(x: number, y: number) {
-    this.closeMenu();
-    const { from, to } = this.view.state.selection.main;
-    if (from === to) return;
-    const uncomment = selectionIsCommented(this.view.state.doc.toString(), from, to);
-    const menu = element("div", `latex-comment-menu ${floatingSurfaceClassName} ${menuContentClassName} ${popupMotionClassName}`);
-    menu.setAttribute("role", "menu");
-    menu.style.position = "fixed";
-    menu.style.left = `${x}px`;
-    menu.style.top = `${y}px`;
-    // The pointer resting on a row must not take the editor's focus or selection.
-    menu.addEventListener("pointerdown", (event) => event.preventDefault());
-    const list = element("div", menuViewportClassName);
-    const item = (label: string, run: () => void) => {
-      const button = element("button", menuItemClassName, label);
-      button.type = "button";
-      button.setAttribute("role", "menuitem");
-      button.addEventListener("click", () => {
-        this.closeMenu();
-        run();
-      });
-      list.append(button);
-    };
-    item(i18n._(msg({ context: "macOS menu bar", message: "Cut" })), () => this.cut(from, to));
-    item(i18n._(msg({ context: "macOS menu bar", message: "Copy" })), () => this.copy(from, to));
-    item(i18n._(msg({ context: "macOS menu bar", message: "Paste" })), () => this.paste());
-    // eslint-disable-next-line lingui/no-unlocalized-strings -- Tailwind utilities, the dropdown separator's own
-    const separator = element("div", "-mx-1 my-1 h-px bg-border");
-    separator.setAttribute("role", "separator");
-    list.append(separator);
-    item(uncomment ? i18n._(msg`Uncomment`) : i18n._(msg`Comment out`), () => this.beginComment(from, to, uncomment));
-    menu.append(list);
-    document.body.append(menu);
-    const rect = menu.getBoundingClientRect();
-    menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`;
-    menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`;
-    this.menu = menu;
-    document.addEventListener("pointerdown", this.onOutsidePointerDown, true);
-    document.addEventListener("keydown", this.onKeyDown, true);
-    window.addEventListener("scroll", this.onAway, true);
-    window.addEventListener("resize", this.onAway);
-  }
-
-  private closeMenu() {
-    if (!this.menu) return;
-    this.menu.remove();
-    this.menu = null;
-    document.removeEventListener("pointerdown", this.onOutsidePointerDown, true);
-    document.removeEventListener("keydown", this.onKeyDown, true);
-    window.removeEventListener("scroll", this.onAway, true);
-    window.removeEventListener("resize", this.onAway);
-  }
-
-  private readonly onOutsidePointerDown = (event: PointerEvent) => {
-    if (event.target instanceof Node && this.menu?.contains(event.target)) return;
-    this.closeMenu();
-  };
-
-  private readonly onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") this.closeMenu();
-  };
-
-  private readonly onAway = () => this.closeMenu();
-
-  private copy(from: number, to: number) {
-    void writeClipboard(this.view.state.doc.sliceString(from, to));
-  }
-
-  private cut(from: number, to: number) {
-    void writeClipboard(this.view.state.doc.sliceString(from, to));
-    this.view.dispatch({ changes: { from, to }, selection: { anchor: from }, userEvent: "delete.cut" });
-    this.view.focus();
-  }
-
-  private paste() {
-    void readClipboard().then((text) => {
-      if (!text) return;
-      const { from, to } = this.view.state.selection.main;
-      this.view.dispatch({
-        changes: { from, to, insert: text },
-        selection: { anchor: from + text.length },
-        userEvent: "input.paste",
-      });
-      this.view.focus();
-    });
-  }
-
-  private beginComment(from: number, to: number, uncomment: boolean) {
-    if (prefersReducedMotion()) {
-      this.land({ from, to, uncomment });
-      return;
-    }
-    this.view.dispatch({ effects: startBlink.of({ from, to, uncomment }) });
-  }
-
-  private arm(value: { from: number; to: number; uncomment: boolean }) {
+  private arm(entry: { from: number; to: number; uncomment: boolean }) {
     this.cancel();
-    const entry: Pending = { ...value, timer: 0 };
-    entry.timer = window.setTimeout(() => this.land(entry), BLINK_MS * BLINKS);
-    this.pending = entry;
+    const pending: Pending = { ...entry, timer: 0 };
+    pending.timer = window.setTimeout(() => this.land(pending), BLINK_MS * BLINKS);
+    this.pending = pending;
   }
 
   private cancel() {
@@ -165,54 +162,12 @@ class CommentMenu {
     this.pending = null;
   }
 
-  private land(entry: { from: number; to: number; uncomment: boolean }) {
+  private land(entry: Pending) {
     this.cancel();
-    const text = this.view.state.doc.toString();
-    const edit = entry.uncomment
-      ? uncommentSelection(text, entry.from, entry.to)
-      : commentSelection(text, entry.from, entry.to);
-    if (!edit) return;
-    this.view.dispatch({
-      changes: { from: edit.from, to: edit.to, insert: edit.insert },
-      selection: { anchor: edit.cursorFrom, head: edit.cursorTo },
-      annotations: [commentLands.of(true), Transaction.userEvent.of("input.comment")],
-      scrollIntoView: true,
-    });
-    this.view.focus();
-  }
-}
-
-async function writeClipboard(text: string): Promise<void> {
-  try {
-    const { writeText } = await import("@tauri-apps/plugin-clipboard-manager");
-    await writeText(text);
-  } catch {
-    await navigator.clipboard?.writeText(text);
-  }
-}
-
-async function readClipboard(): Promise<string> {
-  try {
-    const { readText } = await import("@tauri-apps/plugin-clipboard-manager");
-    return await readText();
-  } catch {
-    return (await navigator.clipboard?.readText()) ?? "";
+    landEdit(this.view, entry);
   }
 }
 
 export function latexCommentMenu(): Extension {
-  return [
-    ViewPlugin.fromClass(CommentMenu, { decorations: (plugin) => plugin.decorations }),
-    // Registered after the citation reason editor's own contextmenu handler:
-    // a right-click on a citation key files its reason and never reaches this.
-    EditorView.domEventHandlers({
-      contextmenu(event, view) {
-        const { from, to } = view.state.selection.main;
-        if (from === to) return false;
-        event.preventDefault();
-        view.dispatch({ effects: showMenu.of({ x: event.clientX, y: event.clientY }) });
-        return true;
-      },
-    }),
-  ];
+  return ViewPlugin.fromClass(CommentBlinks, { decorations: (plugin) => plugin.decorations });
 }

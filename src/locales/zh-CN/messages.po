@@ -4850,7 +4850,6 @@ msgid "Copy"
 msgstr "复制"
 
 #: src/app/native-locale.ts
-#: src/editor/latex/latex-comment-menu.ts
 msgctxt "macOS menu bar"
 msgid "Copy"
 msgstr "拷贝"
@@ -5620,7 +5619,6 @@ msgid "Custom highlight colour"
 msgstr "自定义高亮颜色"
 
 #: src/app/native-locale.ts
-#: src/editor/latex/latex-comment-menu.ts
 msgctxt "macOS menu bar"
 msgid "Cut"
 msgstr "剪切"
@@ -12671,7 +12669,6 @@ msgid "Passed"
 msgstr "通过"
 
 #: src/app/native-locale.ts
-#: src/editor/latex/latex-comment-menu.ts
 msgctxt "macOS menu bar"
 msgid "Paste"
 msgstr "粘贴"

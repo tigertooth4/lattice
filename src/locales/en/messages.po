@@ -4850,7 +4850,6 @@ msgid "Copy"
 msgstr "Copy"
 
 #: src/app/native-locale.ts
-#: src/editor/latex/latex-comment-menu.ts
 msgctxt "macOS menu bar"
 msgid "Copy"
 msgstr "Copy"
@@ -5620,7 +5619,6 @@ msgid "Custom highlight colour"
 msgstr "Custom highlight colour"
 
 #: src/app/native-locale.ts
-#: src/editor/latex/latex-comment-menu.ts
 msgctxt "macOS menu bar"
 msgid "Cut"
 msgstr "Cut"
@@ -12671,7 +12669,6 @@ msgid "Passed"
 msgstr "Passed"
 
 #: src/app/native-locale.ts
-#: src/editor/latex/latex-comment-menu.ts
 msgctxt "macOS menu bar"
 msgid "Paste"
 msgstr "Paste"

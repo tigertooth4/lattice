@@ -1894,8 +1894,10 @@ body > [role="tooltip"].univer-bg-gray-700 > div + div { display: none; }
 /* Three blinks over a 0.9 s countdown, one every 0.3 s: the \end{…} an Enter
    just added (latex-environment-autoclose.ts) before the body line opens, and
    the selection the right-click comment menu (latex-comment-menu.ts) is about
-   to prefix with `% ` or strip it from. The shared reduced-motion policy
-   shortens the animation, leaving the tint steady until the edit lands. */
+   to prefix with `% ` or strip it from. The menu collapses the selection
+   while it blinks, so the mark alone alternates highlighted and plain text.
+   The shared reduced-motion policy shortens the animation, leaving the tint
+   steady until the edit lands. */
 .cm-env-end-added,
 .cm-comment-blink {
   background: var(--code-selection-focused);
