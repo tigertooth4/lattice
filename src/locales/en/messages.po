@@ -5021,11 +5021,6 @@ msgstr "Copied"
 msgid "Copy"
 msgstr "Copy"
 
-#: src/editor/latex/latex-comment-menu.ts
-msgctxt "macOS menu bar"
-msgid "Copy"
-msgstr "Copy"
-
 #: src/papers/add-papers-sheet.tsx
 msgid "Copy {command}"
 msgstr "Copy {command}"
@@ -5831,11 +5826,6 @@ msgstr "Custom highlight colour"
 #: src/settings/terminal-settings-pane.tsx
 msgid "Custom…"
 msgstr "Custom…"
-
-#: src/editor/latex/latex-comment-menu.ts
-msgctxt "macOS menu bar"
-msgid "Cut"
-msgstr "Cut"
 
 #: src/components/ui/color-picker.tsx
 msgid "Cyan"
@@ -12217,11 +12207,6 @@ msgstr "Open finding"
 msgid "Open folder"
 msgstr "Open folder"
 
-#: src/app/native-locale.ts
-msgctxt "macOS menu bar"
-msgid "Open Folder…"
-msgstr "Open Folder…"
-
 #: src/overleaf/overleaf-project-picker.tsx
 #: src/project/project-dialogs.tsx
 #: src/project/project-menu.tsx
@@ -13125,11 +13110,6 @@ msgstr "pass {run}"
 #: src/settings/model-endpoint-settings.tsx
 msgid "Passed"
 msgstr "Passed"
-
-#: src/editor/latex/latex-comment-menu.ts
-msgctxt "macOS menu bar"
-msgid "Paste"
-msgstr "Paste"
 
 #: src/editor/insert/table-generator-dialog.tsx
 msgid "Paste cells or CSV"

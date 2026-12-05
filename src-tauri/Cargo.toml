@@ -81,6 +81,57 @@ futures-util = { version = "0.3.33", default-features = false, features = ["std"
 tokio = { version = "1", features = ["sync", "net", "time"] }
 axum = { version = "0.8", features = ["ws"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSArray",
+  "NSAttributedString",
+  "NSDictionary",
+  "NSRange",
+  "NSGeometry",
+  "NSString",
+  "NSURL",
+  "NSUserDefaults",
+] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "block2",
+  "objc2-core-foundation",
+  "NSAccessibility",
+  "NSAppearance",
+  "NSApplication",
+  "NSAttributedString",
+  "NSButton",
+  "NSColor",
+  "NSColorSampler",
+  "NSColorSpace",
+  "NSControl",
+  "NSEvent",
+  "NSGraphics",
+  "NSMenu",
+  "NSMenuItem",
+  "NSOpenPanel",
+  "NSPanel",
+  "NSPrintInfo",
+  "NSPrintOperation",
+  "NSResponder",
+  "NSSavePanel",
+  "NSToolbar",
+  "NSView",
+  "NSVisualEffectView",
+  "NSWindow",
+  "NSWorkspace",
+] }
+objc2-web-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "objc2-app-kit",
+  "WKPreferences",
+  "WKWebView",
+  "WKWebViewConfiguration",
+] }
+block2 = "0.6"
+
 [dev-dependencies]
 lattice-core = { path = "lattice-core", features = ["test-support"] }
 # The mock runtime, to drive the terminal commands through real IPC requests.
