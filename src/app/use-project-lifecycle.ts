@@ -369,6 +369,10 @@ export function useProjectLifecycle(deps: ProjectLifecycleDeps) {
       return switchProject(label, path, onError, initialFile);
     });
   }, [building, holdWindow, openWindow, projectBeforeTransitionRef, projectRef, switchProject, t]);
+  const openProjectWindow = useCallback(
+    (path: string) => openWindow(path, openInThisWindow),
+    [openInThisWindow, openWindow],
+  );
   /// Show a project that was just created, imported or cloned. A window in use
   /// keeps what it has and the project gets one of its own; an empty window
   /// takes it in place, claiming the switch first. The backend deliberately
@@ -724,7 +728,7 @@ export function useProjectLifecycle(deps: ProjectLifecycleDeps) {
     launching, busyLabel, recentProjects: recents.projects, unopenedProject: recents.unopened, projectMenuOpen, setProjectMenuOpen, createForm, updateCreateForm,
     startProjectTransition, cancelProjectTransition, revealNewProject, openExistingProject, chooseExisting, chooseFile, createProject,
     chooseRecentProject, openTutorialProject, importOverleafZip, clone, recentFinder, exportProjectZip, moveWorkspace,
-    movingWorkspace, openInThisWindow, openProjectWindow: (path: string) => openWindow(path, openInThisWindow), moveProjectTab,
+    movingWorkspace, openInThisWindow, openProjectWindow, moveProjectTab,
     openFolderConfirm,
   };
 }
