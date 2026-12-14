@@ -561,6 +561,7 @@ impl EditorPanel {
             if self.toolbar.dismissed.is_some()
                 || self.toolbar.dragging
                 || self.composing_annotation()
+                || self.comment_pending()
                 || !self.editor.focus_handle(cx).contains_focused(window, cx)
                     && self.toolbar.menu.is_none()
             {

@@ -16,7 +16,8 @@
 //! the pointer first, as WebKit's does. On a word the spell check marks, the
 //! menu opens with what a macOS text view offers there: the checker's
 //! guesses (or No Guesses Found), Ignore Spelling and Learn Spelling, above
-//! the editing items.
+//! the editing items. In a LaTeX source with a selection, the menu adds
+//! Comment out and Uncomment after Paste (`source_comment.rs`).
 
 use editor::{
     MultiBufferOffset, SelectionEffects, ToOffset as _, ToPoint as _,
@@ -28,11 +29,16 @@ use gpui::{
     Stateful, StatefulInteractiveElement as _, Window, prelude::FluentBuilder as _,
 };
 use language::Point;
-use lattice_editor::spelling::Misspelling;
+use lattice_editor::{
+    latex::{self, region_edits},
+    spelling::Misspelling,
+};
 use lattice_i18n::{t, tc};
 use lattice_ui::components::{ContextMenu, Menu, MenuAction};
 
-use super::{EditorPanel, EditorPanelEvent, definition::Definition};
+use super::{
+    EditorPanel, EditorPanelEvent, definition::Definition, source_comment::CommentChoice,
+};
 
 #[cfg(target_os = "macos")]
 const JUMP_SHORTCUT_LABEL: &str = "⌘⇧J";
@@ -51,6 +57,8 @@ impl EditorPanel {
         let opener = menu.clone();
         let editor = self.editor().clone();
         let can_jump = self.jumps_to_pdf();
+        let is_latex = latex::is_tex_source(std::path::Path::new(self.relative()));
+        let panel = cx.entity().downgrade();
         element
             .capture_any_mouse_down(
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -108,6 +116,7 @@ impl EditorPanel {
                 window,
                 cx,
                 move |menu, spelling, _, cx| {
+                    let panel = panel.clone();
                     let menu = match spelling {
                         Some(spelling) => spelling.items(menu),
                         None => menu,
@@ -116,42 +125,84 @@ impl EditorPanel {
                     let text = editor.read(cx);
                     let snapshot = text.buffer().read(cx).snapshot(cx);
                     let selection = text.selections.newest_anchor();
-                    let selected =
-                        selection.start.to_offset(&snapshot) != selection.end.to_offset(&snapshot);
-                    menu.when(can_jump, |menu| {
-                        menu.item(
+                    let (from, to) = (
+                        selection.start.to_offset(&snapshot).0,
+                        selection.end.to_offset(&snapshot).0,
+                    );
+                    let selected = from != to;
+                    let pending = panel
+                        .upgrade()
+                        .is_some_and(|panel| panel.read(cx).comment_pending());
+                    let commentable = is_latex && selected && !pending;
+                    let uncomment = commentable
+                        && region_edits::selection_is_commented(&snapshot.text(), from, to);
+                    let mut menu = menu
+                        .when(can_jump, |menu| {
+                            menu.item(
+                                MenuAction::dispatch_on(
+                                    t!("Jump to location in PDF"),
+                                    Box::new(crate::shell::ForwardSync),
+                                    focus.clone(),
+                                )
+                                .shortcut(JUMP_SHORTCUT_LABEL),
+                            )
+                            .separator()
+                        })
+                        .item(
                             MenuAction::dispatch_on(
-                                t!("Jump to location in PDF"),
-                                Box::new(crate::shell::ForwardSync),
+                                tc!("macOS menu bar", "Cut"),
+                                Box::new(Cut),
                                 focus.clone(),
                             )
-                            .shortcut(JUMP_SHORTCUT_LABEL),
+                            .disabled(!selected),
                         )
-                        .separator()
-                    })
-                    .item(
-                        MenuAction::dispatch_on(
-                            tc!("macOS menu bar", "Cut"),
-                            Box::new(Cut),
+                        .item(
+                            MenuAction::dispatch_on(
+                                tc!("macOS menu bar", "Copy"),
+                                Box::new(Copy),
+                                focus.clone(),
+                            )
+                            .disabled(!selected),
+                        )
+                        .item(MenuAction::dispatch_on(
+                            tc!("macOS menu bar", "Paste"),
+                            Box::new(Paste),
                             focus.clone(),
-                        )
-                        .disabled(!selected),
-                    )
-                    .item(
-                        MenuAction::dispatch_on(
-                            tc!("macOS menu bar", "Copy"),
-                            Box::new(Copy),
-                            focus.clone(),
-                        )
-                        .disabled(!selected),
-                    )
-                    .item(MenuAction::dispatch_on(
-                        tc!("macOS menu bar", "Paste"),
-                        Box::new(Paste),
-                        focus.clone(),
-                    ))
-                    .separator()
-                    .item(MenuAction::dispatch_on(
+                        ));
+                    if commentable {
+                        let (comment, uncomment_panel) = (panel.clone(), panel);
+                        menu = menu
+                            .separator()
+                            .item(
+                                MenuAction::new(t!("Comment out"), move |window, cx| {
+                                    comment
+                                        .update(cx, |panel, cx| {
+                                            panel.apply_comment_choice(
+                                                CommentChoice::Comment,
+                                                window,
+                                                cx,
+                                            )
+                                        })
+                                        .ok();
+                                })
+                                .disabled(uncomment),
+                            )
+                            .item(
+                                MenuAction::new(t!("Uncomment"), move |window, cx| {
+                                    uncomment_panel
+                                        .update(cx, |panel, cx| {
+                                            panel.apply_comment_choice(
+                                                CommentChoice::Uncomment,
+                                                window,
+                                                cx,
+                                            )
+                                        })
+                                        .ok();
+                                })
+                                .disabled(!uncomment),
+                            );
+                    }
+                    menu.separator().item(MenuAction::dispatch_on(
                         tc!("macOS menu bar", "Select All"),
                         Box::new(SelectAll),
                         focus,

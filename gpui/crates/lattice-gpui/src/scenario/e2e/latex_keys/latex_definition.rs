@@ -1,16 +1,21 @@
 #![cfg(target_os = "macos")]
 //! The e2e checks of go to definition and the right-click menu in a LaTeX
-//! source (`editor_panel/definition.rs`, `editor_panel/source_pointer.rs`),
-//! on `main.tex`: F12 on `\ref{sec:method}` lands on its `\label`'s line, a
-//! native ⌘-click on `\cite{knuth1984}` opens the bibliography at its entry,
-//! F12 on `\input{chapters/intro}` opens the chapter, and a native
-//! right-click on a word puts the caret there and opens the editing menu,
-//! which takes the keyboard until Escape gives it back to the text.
+//! source (`editor_panel/definition.rs`, `editor_panel/source_pointer.rs`,
+//! `editor_panel/source_comment.rs`), on `main.tex`: F12 on `\ref{sec:method}`
+//! lands on its `\label`'s line, a native ⌘-click on `\cite{knuth1984}` opens
+//! the bibliography at its entry, F12 on `\input{chapters/intro}` opens the
+//! chapter, a native right-click on a word puts the caret there and opens the
+//! editing menu, which takes the keyboard until Escape gives it back to the
+//! text, and a right-click inside a selection offers Comment out and
+//! Uncomment after Paste, which comment the line after its blink and put it
+//! back, the result selected both times.
 
 use std::{path::Path, time::Duration};
 
 use anyhow::{Context as _, Result};
 use gpui::{AsyncApp, Entity, Focusable as _, Keystroke, point, px};
+use lattice_i18n::{t, tc};
+use lattice_ui::components::{menu_snapshot, record_menus};
 use serde_json::json;
 
 use super::super::Steps;
@@ -100,7 +105,141 @@ impl Run {
             json!({ "opened": active(cx, self) }),
         );
 
-        self.source_menu(cx, steps, &main).await
+        self.source_menu(cx, steps, &main).await?;
+        self.source_comment_menu(cx, steps, &main).await
+    }
+
+    /// A native right-click inside a selection: Comment out and Uncomment
+    /// after Paste; Comment out lands after its blink with its result
+    /// selected, and Uncomment puts the original line back.
+    async fn source_comment_menu(
+        &self,
+        cx: &mut AsyncApp,
+        steps: &mut Steps,
+        main: &Path,
+    ) -> Result<()> {
+        cx.update(record_menus);
+        let panel = self.open(cx, main, Some(1))?;
+        self.flushed(cx).await;
+        let lattice = cx.update(|cx| panel.read(cx).lattice_editor().clone());
+        let original = cx.update(|cx| panel.read(cx).text_and_caret(cx).0);
+        let line = original
+            .lines()
+            .find(|line| line.starts_with("Some text"))
+            .context("main.tex's paragraph line")?
+            .to_string();
+        let from = original
+            .find(&line)
+            .context("the paragraph line's offset")?;
+        self.select(cx, &panel, from, from + line.len())?;
+        self.flushed(cx).await;
+
+        let comment = t!("Comment out").to_string();
+        let uncomment = t!("Uncomment").to_string();
+        let cut = tc!("macOS menu bar", "Cut").to_string();
+        let paste = tc!("macOS menu bar", "Paste").to_string();
+        let select_all = tc!("macOS menu bar", "Select All").to_string();
+        let native = self.native(cx)?;
+        let open_menu = async |run: &Run,
+                               cx: &mut AsyncApp|
+               -> Result<Vec<(String, gpui::Point<gpui::Pixels>)>> {
+            let (_, rect) = run.text_point(cx, &panel, &lattice, "Some text", 1).await?;
+            let at = point(rect.left() + px(2.), rect.center().y);
+            native::send_mouse(native, native::Mouse::Moved, at)?;
+            native::send_right_click(native, at)?;
+            run.flushed(cx).await;
+            Ok(cx.update(|cx| {
+                menu_snapshot(&comment, cx)
+                    .map(|menu| {
+                        menu.rows
+                            .into_iter()
+                            .map(|(_, label, bounds)| (label.to_string(), bounds.center()))
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            }))
+        };
+        let click = |label: &str, rows: &[(String, gpui::Point<gpui::Pixels>)]| -> Result<bool> {
+            let Some((_, at)) = rows.iter().find(|(row, _)| row == label) else {
+                native::send_key(native, '\u{1b}', false)?;
+                return Ok(false);
+            };
+            native::send_mouse(native, native::Mouse::Moved, *at)?;
+            native::send_click(native, *at)?;
+            Ok(true)
+        };
+
+        let rows = open_menu(self, cx).await?;
+        let labels: Vec<String> = rows.iter().map(|(label, _)| label.clone()).collect();
+        let position = |label: &str| labels.iter().position(|row| row == label);
+        let positions: Vec<Option<usize>> = [&cut, &paste, &comment, &uncomment, &select_all]
+            .iter()
+            .map(|label| position(label))
+            .collect();
+        let ordered = positions.iter().all(Option::is_some)
+            && positions.windows(2).all(|pair| match (pair[0], pair[1]) {
+                (Some(a), Some(b)) => a < b,
+                _ => false,
+            });
+        let clicked_comment = click(&comment, &rows)?;
+
+        let commented_line = format!("% {line}");
+        let landed = self
+            .wait_for(cx, Duration::from_secs(5), {
+                let panel = panel.clone();
+                let wanted = commented_line.clone();
+                move |_, cx| {
+                    panel
+                        .read(cx)
+                        .lattice_editor()
+                        .read(cx)
+                        .buffer()
+                        .read(cx)
+                        .text()
+                        .contains(&wanted)
+                }
+            })
+            .await;
+        self.flushed(cx).await;
+        let (after_comment, selected_after_comment) = self.text_and_selection(cx, &panel);
+        steps.check(
+            "a right-click inside a LaTeX selection offers Comment out and Uncomment after Paste, and Comment out comments the line after its blink and leaves it selected",
+            ordered
+                && clicked_comment
+                && landed
+                && after_comment.contains(&format!("\n{commented_line}\n"))
+                && selected_after_comment == commented_line,
+            json!({ "rows": labels, "clicked": clicked_comment, "landed": landed, "selected": selected_after_comment }),
+        );
+
+        let rows = open_menu(self, cx).await?;
+        let clicked_uncomment = click(&uncomment, &rows)?;
+        let restored = self
+            .wait_for(cx, Duration::from_secs(5), {
+                let panel = panel.clone();
+                let original = original.clone();
+                move |_, cx| {
+                    panel
+                        .read(cx)
+                        .lattice_editor()
+                        .read(cx)
+                        .buffer()
+                        .read(cx)
+                        .text()
+                        == original
+                }
+            })
+            .await;
+        let (after_uncomment, selected_after_uncomment) = self.text_and_selection(cx, &panel);
+        steps.check(
+            "Uncomment on the commented selection puts the line back and leaves it selected",
+            clicked_uncomment
+                && restored
+                && after_uncomment == original
+                && selected_after_uncomment == line,
+            json!({ "clicked": clicked_uncomment, "restored": restored, "selected": selected_after_uncomment }),
+        );
+        Ok(())
     }
 
     /// A native right-click on a word: the caret there, the menu open with
