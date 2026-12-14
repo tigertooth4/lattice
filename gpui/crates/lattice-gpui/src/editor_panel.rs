@@ -106,7 +106,7 @@ pub(crate) mod vim_ex;
 pub use panel_actions::{ShowSourceView, ShowVisualView, ViewPreview, ViewSource, ViewSplit};
 
 pub(crate) use annotations::PINS as ANNOTATION_PINS;
-use disk_sync::vanished_key;
+use disk_sync::{Vanished, vanished_key};
 pub use events::EditorPanelEvent;
 pub use latex_view::choose_latex_view;
 #[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
@@ -143,13 +143,6 @@ enum DiskVersion {
     /// so an outside write landing just after the save is not mistaken for it.
     Unread,
     Seen(ProjectFileStat),
-}
-
-/// The file left its path holding unsaved edits: saves hold until the writer
-/// chooses.
-struct Vanished {
-    /// The writer chose Recreate: the next save writes the file anew.
-    recreate: bool,
 }
 
 pub struct EditorPanel {
