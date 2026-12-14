@@ -51,9 +51,9 @@ mod history;
 mod imports;
 mod index_sources;
 mod linked_bibliography;
+mod linked_roots;
 #[cfg(test)]
 mod linked_sources_tests;
-mod linked_roots;
 mod manifest;
 #[cfg(test)]
 mod manifest_reopen_tests;
@@ -162,8 +162,8 @@ pub use open_target::{
     classify_shared_folder, cli_open_path, resolve_open_target, resolve_open_target_with,
     KnownFolders, ResolvedOpenTarget, SharedFolderKind,
 };
-pub use paths::safe_path;
 pub use paths::climbs_outside;
+pub use paths::safe_path;
 pub(crate) use paths::{creation_path, stays_inside};
 pub use pdf_copy::save_asset_copy;
 pub use references::references;

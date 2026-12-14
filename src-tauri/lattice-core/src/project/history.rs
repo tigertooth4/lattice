@@ -1,13 +1,15 @@
 //! Undoable project edits. Every content change is a transaction: the files
 //! are written atomically, the before/after text lands in
 //! `.research/history/<id>.json` (`HISTORY_SCHEMA_VERSION`), and the search
-//! index is refreshed. Also here: restoring and deleting history entries, and
+//! index is refreshed. Also here: restoring and deleting entries, and
 //! pruning conversation checkpoints.
 
 use super::bibliography_target::{unwritable_bibliography, writable_bibliography};
 use super::editor_save::{editor_save, EditorSave};
 use super::manifest::write_pretty_json;
-use super::paths::{climbs_outside, is_plain_segment, linked_file, safe_path, validate_transaction_path};
+use super::paths::{
+    climbs_outside, is_plain_segment, linked_file, safe_path, validate_transaction_path,
+};
 use crate::models::FileChange;
 use crate::project_fs::ProjectDir;
 use crate::util::err;

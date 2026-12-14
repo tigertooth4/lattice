@@ -37,25 +37,24 @@ fn folder_name(folder: &Path) -> String {
 /// addressed in editor paths.
 pub fn attach_linked_root(root: &Path, folder: &str) -> Result<ProjectManifest, String> {
     let project = root.canonicalize().map_err(err)?;
-    let linked = Path::new(folder)
-        .canonicalize()
-        .map_err(|_| "Choose a folder that exists.".to_string())?;
+    let linked =
+        Path::new(folder).canonicalize().map_err(|_| "Choose a folder that exists.".to_string())?;
     if !linked.is_dir() {
         return Err("Choose a folder.".to_string());
     }
     if linked == project || linked.starts_with(&project) {
-        return Err("That folder is inside the project, so its files are already shown.".to_string());
+        return Err(
+            "That folder is inside the project, so its files are already shown.".to_string()
+        );
     }
     if project.starts_with(&linked) {
         return Err("Choose a folder that does not contain the project.".to_string());
     }
     let name = folder_name(&linked);
     let mut manifest = read_manifest(root)?;
-    let already = manifest
-        .linked_roots
-        .iter()
-        .map(Path::new)
-        .any(|existing| existing == linked || existing.canonicalize().is_ok_and(|path| path == linked));
+    let already = manifest.linked_roots.iter().map(Path::new).any(|existing| {
+        existing == linked || existing.canonicalize().is_ok_and(|path| path == linked)
+    });
     if already {
         return Ok(manifest);
     }
@@ -105,7 +104,9 @@ pub fn linked_root_trees(root: &Path, hidden: bool) -> Result<Vec<LinkedRoot>, S
             let name = folder_name(folder);
             match scan_tree(folder, view) {
                 Ok(files) => LinkedRoot { path: stored.clone(), name, missing: false, files },
-                Err(_) => LinkedRoot { path: stored.clone(), name, missing: true, files: Vec::new() },
+                Err(_) => {
+                    LinkedRoot { path: stored.clone(), name, missing: true, files: Vec::new() }
+                }
             }
         })
         .collect())
