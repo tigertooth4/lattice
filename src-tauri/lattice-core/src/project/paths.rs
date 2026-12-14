@@ -81,8 +81,7 @@ pub(crate) struct LinkedFile {
 /// Resolve `../<label>/<rest>` through the manifest's linked roots: `label`
 /// must be the folder name of exactly one of them, kept unique when linked.
 pub(crate) fn linked_file(root: &Path, relative: &str) -> Result<LinkedFile, String> {
-    let (label, rest) =
-        linked_parts(relative).ok_or_else(|| OUTSIDE_PROJECT.to_string())?;
+    let (label, rest) = linked_parts(relative).ok_or_else(|| OUTSIDE_PROJECT.to_string())?;
     let linked = super::manifest::read_manifest(root)?.linked_roots;
     let folder = linked
         .iter()

@@ -12,8 +12,8 @@ use crate::latex::{BuildResult, BuildStep, BuildSteps, PdfSyncTarget};
 use crate::models::SyncTexTarget;
 use crate::texlab::{DocumentAt, TexlabCompletionItem, TexlabHover, TexlabLocation};
 use crate::{
-    doctor, export, format_latex, harper, latex, pdf_pages, project, review_pdf, synara,
-    tex_setup, texlab, wide_event,
+    doctor, export, format_latex, harper, latex, pdf_pages, project, review_pdf, synara, tex_setup,
+    texlab, wide_event,
 };
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -44,9 +44,8 @@ pub async fn build_project(
             run_quietly("The LaTeX build task", move || {
                 // A linked-root file never compiles: only files inside the
                 // project folder are build inputs.
-                let document = document_path
-                    .as_deref()
-                    .filter(|document| !project::climbs_outside(document));
+                let document =
+                    document_path.as_deref().filter(|document| !project::climbs_outside(document));
                 let layout = aux_files.unwrap_or_default();
                 latex::build(&root, force, unattended, &active, document, &steps, layout)
             })
@@ -201,9 +200,8 @@ pub async fn clean_project(
     state: State<'_, AppState>, window: Window, document_path: Option<String>,
 ) -> Result<String, String> {
     in_project(&state, &window, "The LaTeX clean task", move |root| {
-        let document = document_path
-            .as_deref()
-            .filter(|document| !project::climbs_outside(document));
+        let document =
+            document_path.as_deref().filter(|document| !project::climbs_outside(document));
         latex::clean(root, document)
     })
     .await
