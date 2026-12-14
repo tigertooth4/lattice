@@ -22,7 +22,7 @@ const VANISH_CONFIRM: Duration = Duration::from_millis(1000);
 /// chooses.
 pub(super) struct Vanished {
     /// The writer chose Recreate: the next save writes the file anew.
-    recreate: bool,
+    pub(super) recreate: bool,
 }
 
 impl EditorPanel {
