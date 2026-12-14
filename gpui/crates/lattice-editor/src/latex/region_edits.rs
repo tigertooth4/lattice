@@ -101,6 +101,132 @@ pub fn wrap_comment_region(
     }
 }
 
+/// The whole lines a selection touches, from the first line's start to the
+/// last line's end (`lineBlock` in `latex-edits.ts`).
+fn line_block(text: &str, from: usize, to: usize) -> (usize, usize) {
+    let from = from.min(text.len());
+    let to = to.min(text.len());
+    let upto = if from == 0 { 1.min(text.len()) } else { from };
+    let start = text.as_bytes()[..upto]
+        .iter()
+        .rposition(|&byte| byte == b'\n')
+        .map_or(0, |at| at + 1);
+    let probe = if to > from { to - 1 } else { from }.min(text.len());
+    let end = text.as_bytes()[probe..]
+        .iter()
+        .position(|&byte| byte == b'\n')
+        .map_or(text.len(), |at| probe + at);
+    (start, end)
+}
+
+fn js_slice<'a>(text: &'a str, start: usize, end: usize) -> &'a str {
+    if start <= end && end <= text.len() {
+        &text[start..end]
+    } else {
+        ""
+    }
+}
+
+/// Whether every non-blank line the selection touches already starts with
+/// `%`.
+pub fn selection_is_commented(text: &str, from: usize, to: usize) -> bool {
+    if from == to {
+        return false;
+    }
+    let (start, end) = line_block(text, from, to);
+    let block = js_slice(text, start, end);
+    let lines: Vec<&str> = block
+        .split('\n')
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    !lines.is_empty() && lines.iter().all(|line| line.trim_start().starts_with('%'))
+}
+
+/// Comment out exactly the selection: each touched line gets `% ` after its
+/// indent. Text before the selection on its first line stays above it; text
+/// after the selection on its last line moves to a new line below, so only
+/// the selected words end up commented. Whitespace-only remainders are
+/// absorbed into the commented lines instead of becoming blank lines of
+/// their own (`commentSelection` in `latex-edits.ts`).
+pub fn comment_selection(text: &str, from: usize, to: usize) -> Option<SelectionEdit> {
+    if from == to {
+        return None;
+    }
+    let (start, end) = line_block(text, from, to);
+    let lead = js_slice(text, start, from);
+    let trail = js_slice(text, to, end);
+    let split_lead = !lead.trim().is_empty();
+    let split_trail = !trail.trim().is_empty();
+    let middle = js_slice(
+        text,
+        if split_lead { from } else { start },
+        if split_trail { to } else { end },
+    );
+    let commented = middle
+        .split('\n')
+        .map(|line| {
+            if line.trim().is_empty() {
+                return line.to_string();
+            }
+            let indent = line.len() - line.trim_start().len();
+            let (indent, rest) = line.split_at(indent);
+            format!("{indent}% {rest}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let before = if split_lead {
+        format!("{lead}\n")
+    } else {
+        String::new()
+    };
+    let after = if split_trail {
+        format!("\n{trail}")
+    } else {
+        String::new()
+    };
+    let insert = format!("{before}{commented}{after}");
+    if insert == js_slice(text, start, end) {
+        return None;
+    }
+    let cursor_from = start + before.len();
+    Some(SelectionEdit {
+        edit: edit(start..end, &insert),
+        selection: cursor_from..cursor_from + commented.len(),
+    })
+}
+
+/// Strip the leading `%` (and one space) from every touched line.
+pub fn uncomment_selection(text: &str, from: usize, to: usize) -> Option<SelectionEdit> {
+    if from == to {
+        return None;
+    }
+    let (start, end) = line_block(text, from, to);
+    let block = js_slice(text, start, end);
+    let insert = block
+        .split('\n')
+        .map(|line| {
+            let indent = line.len() - line.trim_start().len();
+            let (indent, rest) = line.split_at(indent);
+            let Some(after) = rest.strip_prefix('%') else {
+                return line.to_string();
+            };
+            let after = match after.chars().next() {
+                Some(space) if space.is_whitespace() => &after[space.len_utf8()..],
+                _ => after,
+            };
+            format!("{indent}{after}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    if insert == block {
+        return None;
+    }
+    Some(SelectionEdit {
+        edit: edit(start..end, &insert),
+        selection: start..start + insert.len(),
+    })
+}
+
 /// ⌘/: the selected lines commented with `% `, or uncommented when every
 /// line with text already is; the lines stay selected.
 pub fn toggle_line_comments(text: &str, from: usize, to: usize) -> SelectionEdit {
@@ -342,6 +468,82 @@ mod tests {
                 .insert,
             "abc"
         );
+    }
+
+    #[test]
+    fn comments_a_selection_after_its_indent_and_leaves_blank_lines_alone() {
+        let text = "  alpha\n\n  beta\n";
+        let result = comment_selection(text, 0, 15).unwrap();
+        assert_eq!(result.edit.insert, "  % alpha\n\n  % beta");
+        assert_eq!(
+            apply(text, std::slice::from_ref(&result.edit)),
+            "  % alpha\n\n  % beta\n"
+        );
+        assert_eq!(result.selection, 0..result.edit.insert.len());
+    }
+
+    #[test]
+    fn comments_partial_lines_by_splitting_at_the_selection() {
+        let text = "hello world\n";
+        let trailing = comment_selection(text, 0, 5).unwrap();
+        assert_eq!(trailing.edit.insert, "% hello\n world");
+        assert_eq!(
+            apply(text, std::slice::from_ref(&trailing.edit)),
+            "% hello\n world\n"
+        );
+        let leading = comment_selection(text, 6, 11).unwrap();
+        assert_eq!(leading.edit.insert, "hello \n% world");
+        assert_eq!(
+            apply(text, std::slice::from_ref(&leading.edit)),
+            "hello \n% world\n"
+        );
+        let both = comment_selection("one two three\n", 4, 7).unwrap();
+        assert_eq!(both.edit.insert, "one \n% two\n three");
+        assert_eq!(
+            apply("one two three\n", std::slice::from_ref(&both.edit)),
+            "one \n% two\n three\n"
+        );
+        let whitespace = comment_selection("  alpha  \n", 2, 7).unwrap();
+        assert_eq!(whitespace.edit.insert, "  % alpha  ");
+        assert_eq!(
+            apply("  alpha  \n", std::slice::from_ref(&whitespace.edit)),
+            "  % alpha  \n"
+        );
+    }
+
+    #[test]
+    fn reports_whether_the_touched_lines_are_already_commented() {
+        assert!(selection_is_commented("% alpha\n% beta\n", 0, 13));
+        assert!(selection_is_commented("  % alpha\n", 0, 9));
+        assert!(!selection_is_commented("% alpha\nbeta\n", 0, 12));
+        assert!(!selection_is_commented("alpha\n", 0, 5));
+        assert!(!selection_is_commented("\n\n", 0, 2));
+        assert!(!selection_is_commented("alpha", 2, 2));
+    }
+
+    #[test]
+    fn uncomments_whole_lines_and_round_trips_a_comment() {
+        let text = "  % alpha\n%beta\n";
+        let result = uncomment_selection(text, 0, 15).unwrap();
+        assert_eq!(result.edit.insert, "  alpha\nbeta");
+        assert_eq!(
+            apply(text, std::slice::from_ref(&result.edit)),
+            "  alpha\nbeta\n"
+        );
+        let original = "alpha\nbeta\n";
+        let commented = comment_selection(original, 0, 10).unwrap();
+        let next = apply(original, std::slice::from_ref(&commented.edit));
+        let back =
+            uncomment_selection(&next, commented.selection.start, commented.selection.end).unwrap();
+        assert_eq!(apply(&next, std::slice::from_ref(&back.edit)), original);
+    }
+
+    #[test]
+    fn comment_menu_edits_decline_an_empty_selection_or_no_op() {
+        assert_eq!(comment_selection("alpha", 2, 2), None);
+        assert_eq!(uncomment_selection("alpha", 2, 2), None);
+        assert_eq!(uncomment_selection("alpha\n", 0, 5), None);
+        assert_eq!(comment_selection("\n\n", 0, 2), None);
     }
 
     #[test]

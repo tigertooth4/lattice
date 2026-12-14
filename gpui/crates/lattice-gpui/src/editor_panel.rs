@@ -94,6 +94,7 @@ mod save;
 mod save_slot;
 mod selection_toolbar;
 mod source_chrome;
+mod source_comment;
 mod source_pointer;
 mod spelling;
 mod status_reads;
@@ -203,6 +204,8 @@ pub struct EditorPanel {
     /// The selection toolbar over a LaTeX or Markdown selection
     /// (`selection_toolbar.rs`).
     toolbar: selection_toolbar::ToolbarState,
+    /// Comment countdown (`source_comment.rs`).
+    comment: source_comment::CommentState,
     /// The inline Proofread, Polish and Rewrite card (`proofread.rs`).
     proofread: proofread::ProofreadState,
     /// The agent's proposal under review (`annotation_review.rs`).
@@ -350,6 +353,7 @@ impl EditorPanel {
             // arms the autosave.
             cx.subscribe(&buffer, |this, _, event: &BufferEvent, cx| match event {
                 BufferEvent::Edited { .. } => {
+                    this.cancel_comment_blink();
                     crate::crash::note_editor(this, cx);
                     cx.emit(EditorPanelEvent::Edited);
                     this.note_overleaf_edit(cx);
@@ -491,6 +495,7 @@ impl EditorPanel {
             annotations: Default::default(),
             citations: Default::default(),
             toolbar: Default::default(),
+            comment: Default::default(),
             proofread: Default::default(),
             review: None,
             review_marks: Default::default(),

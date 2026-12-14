@@ -26,6 +26,7 @@ impl EditorPanel {
     ) {
         match event {
             EditorEvent::SelectionsChanged { .. } => {
+                self.comment_selection_changed(&editor, cx);
                 let editor = editor.read(cx);
                 let snapshot = editor.buffer().read(cx).snapshot(cx);
                 let head = editor.selections.newest_anchor().head().to_point(&snapshot);

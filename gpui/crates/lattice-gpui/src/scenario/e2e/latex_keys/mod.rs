@@ -297,6 +297,8 @@ pub(super) const MODULE: super::registry::Module = super::registry::Module {
         "gpui/crates/lattice-editor/src/adapter/pointer.rs",
         "gpui/crates/lattice-gpui/src/editor_panel/definition.rs",
         "gpui/crates/lattice-gpui/src/editor_panel/source_pointer.rs",
+        "gpui/crates/lattice-gpui/src/editor_panel/source_comment.rs",
+        "gpui/crates/lattice-editor/src/latex/region_edits.rs",
         "gpui/crates/lattice-editor/src/latex/input_rules.rs",
         "gpui/crates/lattice-editor/src/latex/syntax.rs",
         "gpui/crates/lattice-gpui/src/editor_panel/latex_input.rs",
