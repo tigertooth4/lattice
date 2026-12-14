@@ -10,13 +10,20 @@ use lattice_core::project::{self as core_project, ProjectFileStat};
 use lattice_i18n::t;
 use lattice_ui::components::ToastLevel;
 
-use super::{DiskVersion, EditorPanel, EditorPanelEvent, Vanished, save::normalize_breaks};
+use super::{DiskVersion, EditorPanel, EditorPanelEvent, save::normalize_breaks};
 use crate::notices::{self, Notice, NoticeAction};
 
 /// How long a missing file is given to come back before it counts as gone:
 /// a save that deletes the old file before writing the new one leaves the
 /// path empty for a moment.
 const VANISH_CONFIRM: Duration = Duration::from_millis(1000);
+
+/// The file left its path holding unsaved edits: saves hold until the writer
+/// chooses.
+pub(super) struct Vanished {
+    /// The writer chose Recreate: the next save writes the file anew.
+    recreate: bool,
+}
 
 impl EditorPanel {
     /// Compare the file on disk with the version last seen, as the Tauri
