@@ -157,7 +157,12 @@ impl EditorPanel {
         let root = self.project_root(cx);
         let (relative, source) = (path.clone(), text.clone());
         let formatting = cx.background_spawn(async move {
-            lattice_core::format_latex::format_document(&root, &relative, &source)
+            lattice_core::format_latex::format_document(
+                &root,
+                &relative,
+                &source,
+                lattice_core::format_latex::FormatOptions::default(),
+            )
         });
         cx.spawn(async move |this, cx| {
             let result = formatting.await;
