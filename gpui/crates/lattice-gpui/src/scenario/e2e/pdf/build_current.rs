@@ -123,7 +123,7 @@ impl Run {
         let menu = self
             .menu_offers_build_current(cx, "supplement.tex", "build-current-menu")
             .await?;
-        let pdf = supplement.with_extension("pdf");
+        let pdf = lattice_core::latex::built_pdf(&root, "supplement.tex");
         let modified = || {
             std::fs::metadata(&pdf)
                 .and_then(|meta| meta.modified())

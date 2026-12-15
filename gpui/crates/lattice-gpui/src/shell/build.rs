@@ -297,7 +297,7 @@ impl Shell {
                         ),
                     };
                     result.map(|result| {
-                        let pdf = root.join(&result.root_document).with_extension("pdf");
+                        let pdf = latex::built_pdf(&root, &result.root_document);
                         let (pdf_digest, rewritten) = written(&pdf, &before);
                         let sources = read_sources(
                             &root,
@@ -510,7 +510,7 @@ impl Shell {
                         // The welcome desk's page: the main document's PDF.
                         if !result.one_off {
                             let root = project.root().to_path_buf();
-                            let pdf = root.join(&result.root_document).with_extension("pdf");
+                            let pdf = latex::built_pdf(&root, &result.root_document);
                             crate::first_pages::FirstPages::record(
                                 root,
                                 pdf,
@@ -537,11 +537,7 @@ impl Shell {
                     // The viewer holds the PDF the build left already (the
                     // same bytes, or the current build's on entry): nothing
                     // to read or load again (lattice#1267).
-                    let pdf = project
-                        .read(cx)
-                        .root()
-                        .join(&result.root_document)
-                        .with_extension("pdf");
+                    let pdf = latex::built_pdf(project.read(cx).root(), &result.root_document);
                     // The PDF in its own window loads again, as before.
                     let panel = self.pdf.read(cx);
                     let view = (!panel.in_window()).then(|| panel.live_view().read(cx));

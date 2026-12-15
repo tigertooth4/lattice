@@ -169,7 +169,7 @@ fn the_settings_file_round_trips() {
     settings.appearance.accent = Accent::Preset(AccentPreset::Teal);
     settings.appearance.hidden_titlebar_tools = vec![TitlebarTool::Browser];
     settings.auto_build_mode = AutoBuildMode::Manual;
-    settings.hidden_build_files = true;
+    settings.aux_files = AuxFilesLocation::Output;
     settings.author_name = "Ada".into();
     settings.settings_tab = SettingsTab::Editor;
     settings.live_preview.insert("/papers/thesis".into(), false);
@@ -182,9 +182,32 @@ fn the_settings_file_round_trips() {
     assert_eq!(value["pauseUpdates"], json!(true));
     assert_eq!(value["version"], json!(1));
     assert_eq!(value["appearance"]["accent"], json!("teal"));
-    assert_eq!(value["hiddenBuildFiles"], json!(true));
+    assert_eq!(value["auxFiles"], json!("output"));
+    assert!(value.get("hiddenBuildFiles").is_none());
     assert_eq!(value["appearance"]["interfaceLanguage"], json!("system"));
     assert_eq!(Settings::from_value(&value), settings);
+}
+
+#[test]
+fn a_legacy_hidden_build_files_switch_reads_as_the_hidden_layout() {
+    let read = |stored| Settings::from_value(&stored).aux_files;
+    assert_eq!(read(json!({})), AuxFilesLocation::Beside);
+    assert_eq!(
+        read(json!({ "hiddenBuildFiles": true })),
+        AuxFilesLocation::Hidden
+    );
+    assert_eq!(
+        read(json!({ "hiddenBuildFiles": false })),
+        AuxFilesLocation::Beside
+    );
+    assert_eq!(
+        read(json!({ "auxFiles": "output" })),
+        AuxFilesLocation::Output
+    );
+    assert_eq!(
+        read(json!({ "auxFiles": "somewhere" })),
+        AuxFilesLocation::Beside
+    );
 }
 
 #[test]

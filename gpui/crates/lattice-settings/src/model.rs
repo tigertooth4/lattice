@@ -168,6 +168,12 @@ choice!(
     AutoBuildMode { Manual = "manual", Automatic = "automatic" } default Automatic
 );
 choice!(
+    /// Where builds leave the files they write: beside each document, in the
+    /// project's hidden `.research/build/` folder (the PDF stays beside the
+    /// document), or in an `output` folder beside it (the PDF included).
+    AuxFilesLocation { Beside = "beside", Hidden = "hidden", Output = "output" } default Beside
+);
+choice!(
     /// How a project linked to Overleaf stays in step with it: "live" keeps
     /// both sides close to current on their own; "manual" leaves every
     /// exchange to a press of the sync button, reviewed like a pull.
@@ -508,10 +514,9 @@ pub struct Settings {
     pub theme_preference: ThemePreference,
     pub appearance: Appearance,
     pub auto_build_mode: AutoBuildMode,
-    /// Builds keep their intermediate files (`.aux`, `.log`, SyncTeX map, …)
-    /// in the project's hidden `.research/build/` instead of beside each
-    /// document: lattice-core's `AuxFiles::Hidden`.
-    pub hidden_build_files: bool,
+    /// Where builds leave their files (`.aux`, `.log`, SyncTeX map, … and the
+    /// PDF), as lattice-core's `AuxFiles` layout.
+    pub aux_files: AuxFilesLocation,
     /// "Your name": what signs comments when no Git or Overleaf name does.
     pub author_name: String,
     /// Settings › Editor › Citation command: what ⌘⇧K's picker starts on.
@@ -624,7 +629,13 @@ impl Settings {
                 .map(|appearance| Appearance::from_value(appearance, false))
                 .unwrap_or_default(),
             auto_build_mode: choice(field("autoBuildMode"), defaults.auto_build_mode),
-            hidden_build_files: field("hiddenBuildFiles") == Some(&Value::Bool(true)),
+            // Files written before the three-way choice stored a boolean:
+            // true was the hidden layout.
+            aux_files: if field("hiddenBuildFiles") == Some(&Value::Bool(true)) {
+                AuxFilesLocation::Hidden
+            } else {
+                choice(field("auxFiles"), defaults.aux_files)
+            },
             author_name: field("authorName")
                 .and_then(Value::as_str)
                 .unwrap_or_default()

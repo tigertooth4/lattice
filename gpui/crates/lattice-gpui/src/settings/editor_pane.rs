@@ -19,7 +19,7 @@ use lattice_core::project::{self, ManifestSettings};
 use lattice_i18n::t;
 #[cfg(target_os = "macos")]
 use lattice_settings::LinkDestination;
-use lattice_settings::{AutoBuildMode, EditorKeymap};
+use lattice_settings::{AutoBuildMode, AuxFilesLocation, EditorKeymap};
 use lattice_ui::components::{Button, Field};
 
 use super::{
@@ -253,14 +253,20 @@ fn builds(
         // (lattice-core's `latex::AuxFiles`).
         row(
             dialog,
-            Row::new("hidden-build-files", t!("Hide auxiliary files"))
-                .control(controls::switch(
-                    "hidden-build-files",
-                    settings.hidden_build_files,
-                    false,
-                    |on, _, cx| super::update(cx, |settings| settings.hidden_build_files = on),
+            Row::new("build-files-location", t!("Build files"))
+                .control(controls::select(
+                    "build-files-location",
+                    vec![
+                        (AuxFilesLocation::Beside, t!("Beside the document").into()),
+                        (AuxFilesLocation::Hidden, t!("Hidden folder").into()),
+                        (AuxFilesLocation::Output, t!("Output folder").into()),
+                    ],
+                    settings.aux_files,
+                    |aux_files, _, cx| {
+                        super::update(cx, |settings| settings.aux_files = aux_files)
+                    },
                 ))
-                .description(t!("Keep .aux, .log, SyncTeX and other build files in the project’s hidden .research/build folder. The PDF stays beside the document. A document that fails there because a package ignores TeX’s output directory, such as minted 2.x, builds beside itself instead."), cx),
+                .description(t!("Beside the document: as LaTeX tools leave them. Hidden: .aux, .log, SyncTeX and other intermediates in the project’s hidden .research/build folder, the PDF beside the document. Output folder: everything its build writes, the PDF included, in an output folder beside the document — a folder named exactly “output” is reserved for builds and never syncs to Overleaf or exports."), cx),
             width,
             cx,
         ),

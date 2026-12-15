@@ -247,9 +247,9 @@ pub fn entries(has_project: bool, known_author: Option<&str>) -> Vec<Entry> {
             .terms(format!("{} ⌘S", t!("Manual only"))),
         Entry::row(Editor, editor, "aux-files", t!("Auxiliary files"))
             .terms(format!("{builds} {} .aux .log", t!("Clean"))),
-        Entry::row(Editor, editor, "hidden-build-files", t!("Hide auxiliary files"))
-            .terms(format!("{builds} .aux .log .synctex .research/build"))
-            .description(t!("Keep .aux, .log, SyncTeX and other build files in the project’s hidden .research/build folder. The PDF stays beside the document. A document that fails there because a package ignores TeX’s output directory, such as minted 2.x, builds beside itself instead.")),
+        Entry::row(Editor, editor, "build-files-location", t!("Build files"))
+            .terms(format!("{builds} .aux .log .synctex .research/build output"))
+            .description(t!("Beside the document: as LaTeX tools leave them. Hidden: .aux, .log, SyncTeX and other intermediates in the project’s hidden .research/build folder, the PDF beside the document. Output folder: everything its build writes, the PDF included, in an output folder beside the document — a folder named exactly “output” is reserved for builds and never syncs to Overleaf or exports.")),
         Entry::row(Editor, editor, "typst-support", t!("Typst support"))
             .terms(format!("{builds} typst .typ {} {}", t!("Download"), t!("Remove"))),
     ];

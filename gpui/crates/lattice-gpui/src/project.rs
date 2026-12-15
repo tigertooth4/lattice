@@ -322,9 +322,11 @@ impl Project {
             .map(|document| document.path.as_str())
     }
 
-    /// Where the main document's PDF is, built or not.
+    /// Where the main document's PDF is, in the layout its last build ran.
     pub fn main_pdf(&self) -> Option<PathBuf> {
-        project::default_root_pdf(&self.manifest).map(|pdf| self.root.join(pdf))
+        project::default_root_pdf(&self.manifest)?;
+        let document = self.main_document()?;
+        Some(lattice_core::latex::built_pdf(&self.root, document))
     }
 
     pub fn input_revision(&self) -> u64 {

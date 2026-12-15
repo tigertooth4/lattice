@@ -13,6 +13,7 @@
 use std::path::PathBuf;
 
 use gpui::{App, AppContext as _, Context, Entity, Window};
+use lattice_core::latex;
 use lattice_i18n::t;
 use lattice_ui::{
     Icon,
@@ -194,7 +195,7 @@ impl Shell {
                 let paper = self
                     .root(cx)
                     .zip(self.live_document.clone())
-                    .map(|(root, document)| root.join(document).with_extension("pdf"))
+                    .map(|(root, document)| latex::built_pdf(&root, &document))
                     .filter(|pdf| pdf.is_file());
                 self.pdf.update(cx, |panel, cx| match paper {
                     Some(pdf) => panel.open(pdf, window, cx),

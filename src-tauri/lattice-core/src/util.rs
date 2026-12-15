@@ -54,7 +54,7 @@ pub(crate) fn in_package_cache_folder(relative: &str) -> bool {
 /// export and the change filter (`src/build/build-inputs.ts`) leave it out.
 /// The name is reserved project-wide for that on this fork: a source folder
 /// genuinely named `output` does not sync or export either.
-pub(crate) fn in_build_output_folder(relative: &str) -> bool {
+pub fn in_build_output_folder(relative: &str) -> bool {
     relative.split('/').any(|name| name == "output")
 }
 

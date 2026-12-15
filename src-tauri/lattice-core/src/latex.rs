@@ -65,7 +65,7 @@ pub use arxiv::{
     ArxivPackage, Bibliography, CommentLine, Comments, CompileCheck, CompileOutcome, Miscased,
     PackageFile,
 };
-pub use aux_files::AuxFiles;
+pub use aux_files::{built_pdf, AuxFiles};
 /// Register an already-running process as a project's build, for tests that
 /// need one in flight without launching latexmk. They must still hand over a
 /// process they own — abort signals a whole process group.
