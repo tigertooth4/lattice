@@ -19,8 +19,8 @@ use std::{
 use serde_json::Value;
 
 use crate::model::{
-    Appearance, AutoBuildMode, Choice, LatexView, OverleafRemoteDelete, OverleafSyncMode, Settings,
-    SettingsTab, TerminalSettings, ThemePreference,
+    Appearance, AutoBuildMode, AuxFilesLocation, Choice, LatexView, OverleafRemoteDelete,
+    OverleafSyncMode, Settings, SettingsTab, TerminalSettings, ThemePreference,
 };
 
 /// The Tauri app's bundle identifier (`src-tauri/tauri.conf.json`).
@@ -33,6 +33,7 @@ pub const KEYS: &[&str] = &[
     "lattice.appearance.v5",
     "lattice.appearance.v4",
     "lattice.appearance.v3",
+    "lattice.build-preferences.v3",
     "lattice.build-preferences.v2",
     "lattice.author-name.v1",
     "lattice.collab.name",
@@ -68,7 +69,12 @@ pub fn settings_from_items(items: &BTreeMap<String, String>) -> Settings {
         .or_else(|| item("lattice.appearance.v4"))
         .or_else(|| item("lattice.appearance.v3"))
         .and_then(|text| serde_json::from_str::<Value>(text).ok());
-    let auto_build_mode = json("lattice.build-preferences.v2")
+    // v3 holds the three-way layout; a v2 record, with its boolean, wins only
+    // when no v3 one parses (`loadBuildPreferences`).
+    let build =
+        json("lattice.build-preferences.v3").or_else(|| json("lattice.build-preferences.v2"));
+    let auto_build_mode = build
+        .as_ref()
         .and_then(|value| {
             value
                 .get("autoBuildMode")
@@ -79,10 +85,21 @@ pub fn settings_from_items(items: &BTreeMap<String, String>) -> Settings {
         .filter(|mode| mode == AutoBuildMode::Manual.tag())
         .map(|_| AutoBuildMode::Manual)
         .unwrap_or(defaults.auto_build_mode);
-    // Only an explicit true: the Tauri app's default keeps the files beside.
-    let hidden_build_files = json("lattice.build-preferences.v2")
-        .and_then(|value| value.get("hiddenBuildFiles").and_then(Value::as_bool))
-        .unwrap_or(defaults.hidden_build_files);
+    let aux_files = build
+        .as_ref()
+        .map(|value| {
+            // v2's boolean: an explicit true was the hidden layout.
+            if value.get("hiddenBuildFiles").and_then(Value::as_bool) == Some(true) {
+                AuxFilesLocation::Hidden
+            } else {
+                value
+                    .get("auxFiles")
+                    .and_then(Value::as_str)
+                    .and_then(AuxFilesLocation::from_tag)
+                    .unwrap_or(defaults.aux_files)
+            }
+        })
+        .unwrap_or(defaults.aux_files);
     Settings {
         theme_preference: item("lattice.theme-preference.v1")
             .and_then(ThemePreference::from_tag)
@@ -91,7 +108,7 @@ pub fn settings_from_items(items: &BTreeMap<String, String>) -> Settings {
             .map(|value| Appearance::from_value(&value, legacy))
             .unwrap_or_default(),
         auto_build_mode,
-        hidden_build_files,
+        aux_files,
         author_name: item("lattice.author-name.v1")
             .or_else(|| item("lattice.collab.name"))
             .unwrap_or_default()
@@ -378,7 +395,7 @@ mod tests {
         assert_eq!(settings.appearance.code_theme, CodeTheme::Nord);
         assert_eq!(settings.appearance.editor_font_size, 16.);
         assert_eq!(settings.auto_build_mode, AutoBuildMode::Manual);
-        assert!(settings.hidden_build_files);
+        assert_eq!(settings.aux_files, AuxFilesLocation::Hidden);
         assert_eq!(settings.author_name, "Ada Lovelace");
         assert_eq!(settings.settings_tab, SettingsTab::Editor);
         assert_eq!(settings.latex_view, LatexView::Visual);
@@ -412,6 +429,47 @@ mod tests {
         assert_eq!(settings.appearance.tint.tag(), "dusk");
         assert_eq!(settings.author_name, "Grace");
         assert_eq!(settings.auto_build_mode, AutoBuildMode::Automatic);
+    }
+
+    #[test]
+    fn the_build_layout_is_read_from_v3_or_migrated_from_v2() {
+        let items = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+            pairs
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect()
+        };
+        let v3 = settings_from_items(&items(&[(
+            "lattice.build-preferences.v3",
+            r#"{"autoBuildMode":"manual","auxFiles":"output"}"#,
+        )]));
+        assert_eq!(v3.auto_build_mode, AutoBuildMode::Manual);
+        assert_eq!(v3.aux_files, AuxFilesLocation::Output);
+
+        // A v3 record wins over v2, as the Tauri app reads them.
+        let both = settings_from_items(&items(&[
+            (
+                "lattice.build-preferences.v3",
+                r#"{"autoBuildMode":"manual","auxFiles":"beside"}"#,
+            ),
+            (
+                "lattice.build-preferences.v2",
+                r#"{"autoBuildMode":"automatic","hiddenBuildFiles":true}"#,
+            ),
+        ]));
+        assert_eq!(both.auto_build_mode, AutoBuildMode::Manual);
+        assert_eq!(both.aux_files, AuxFilesLocation::Beside);
+
+        let legacy = settings_from_items(&items(&[(
+            "lattice.build-preferences.v2",
+            r#"{"autoBuildMode":"automatic","hiddenBuildFiles":true}"#,
+        )]));
+        assert_eq!(legacy.aux_files, AuxFilesLocation::Hidden);
+        let beside = settings_from_items(&items(&[(
+            "lattice.build-preferences.v2",
+            r#"{"hiddenBuildFiles":false}"#,
+        )]));
+        assert_eq!(beside.aux_files, AuxFilesLocation::Beside);
     }
 
     #[test]

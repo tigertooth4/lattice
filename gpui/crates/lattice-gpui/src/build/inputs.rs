@@ -120,6 +120,7 @@ pub(crate) fn is_build_output(path: &str, root_documents: &[String]) -> bool {
     if file == ".git"
         || file.starts_with(".git/")
         || file.rsplit('/').next() == Some(".gitignore")
+        || lattice_core::util::in_build_output_folder(&file)
         || in_generated_folder(&file)
         || is_atomic_write_temporary(&file)
         || GENERATED_EXTENSIONS
@@ -182,6 +183,8 @@ mod tests {
             "acs-main.bib",
             "chapters/acs-thesis.bib",
             "chapters/thesis.pdf",
+            "output/main.pdf",
+            "paper/output/thesis.synctex.gz",
             "_minted-main/default.pygstyle",
             "svg-inkscape/plot_svg-tex.pdf",
             ".git/index",
@@ -204,6 +207,7 @@ mod tests {
             "acs-thesis.bib",
             "figures/plot.pdf",
             "appendix.pdf",
+            "output-notes/paper.tex",
             "chapters/intro.tex",
             "styles/paper.sty",
             ".lattice-notes.tmp",

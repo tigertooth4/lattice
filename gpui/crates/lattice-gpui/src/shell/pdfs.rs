@@ -192,7 +192,7 @@ impl Shell {
                 front
             })
             .unwrap_or(false);
-        let pdf = root.join(&document).with_extension("pdf");
+        let pdf = latex::built_pdf(&root, &document);
         self.label_pdfs(cx);
         if load && !self.shows_marked_pdf() {
             self.pdf.update(cx, |panel, cx| panel.open(pdf, window, cx));
@@ -548,7 +548,7 @@ impl Shell {
     /// The live PDF keeps its place under the document it shows now.
     pub(super) fn key_live_place(&self, cx: &mut Context<Self>) {
         if let (Some(root), Some(document)) = (self.root(cx), self.live_document.clone()) {
-            let pdf = root.join(&document).with_extension("pdf");
+            let pdf = latex::built_pdf(&root, &document);
             self.pdf
                 .update(cx, |panel, _| panel.set_place_key(root, document, pdf));
         }

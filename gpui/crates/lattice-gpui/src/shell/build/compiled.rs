@@ -36,7 +36,7 @@ pub(super) fn fingerprint_pdfs(root: &Path, documents: &[String]) -> HashMap<Pat
     documents
         .iter()
         .filter_map(|document| {
-            let pdf = root.join(document).with_extension("pdf");
+            let pdf = lattice_core::latex::built_pdf(root, document);
             fingerprint(&pdf).map(|hash| (pdf, hash))
         })
         .collect()

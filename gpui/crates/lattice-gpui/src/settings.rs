@@ -64,8 +64,9 @@ use std::{
 use gpui::{App, Global};
 use lattice_i18n::{Locale, t};
 use lattice_settings::{
-    AccentPreset, Appearance as AppearanceSettings, CodeTheme as StoredCodeTheme, CodeThemeVariant,
-    EditorKeymap, InterfaceLanguage, Settings, ThemePreference, Tint as StoredTint,
+    AccentPreset, Appearance as AppearanceSettings, AuxFilesLocation, CodeTheme as StoredCodeTheme,
+    CodeThemeVariant, EditorKeymap, InterfaceLanguage, Settings, ThemePreference,
+    Tint as StoredTint,
 };
 use lattice_ui::{Accent, Appearance, CodeTheme, LatticeTheme, Tint};
 
@@ -583,13 +584,12 @@ pub fn scripted(cx: &App) -> bool {
     cx.global::<AppSettings>().scripted
 }
 
-/// Where builds leave their intermediate files: the "Hide auxiliary files"
-/// switch.
+/// Where builds leave the files they write: the "Build files" choice.
 pub fn aux_files(cx: &App) -> lattice_core::latex::AuxFiles {
-    if get(cx).hidden_build_files {
-        lattice_core::latex::AuxFiles::Hidden
-    } else {
-        lattice_core::latex::AuxFiles::Beside
+    match get(cx).aux_files {
+        AuxFilesLocation::Beside => lattice_core::latex::AuxFiles::Beside,
+        AuxFilesLocation::Hidden => lattice_core::latex::AuxFiles::Hidden,
+        AuxFilesLocation::Output => lattice_core::latex::AuxFiles::Output,
     }
 }
 

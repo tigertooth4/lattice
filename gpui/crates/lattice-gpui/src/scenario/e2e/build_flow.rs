@@ -498,15 +498,18 @@ impl Run {
             }),
         );
 
-        // Hide auxiliary files: the next build moves main.tex's files into
-        // the hidden build folder, the PDF stays and SyncTeX still answers;
-        // switched off again, the one after moves them back beside it.
+        // Build files: the next build moves main.tex's files into the hidden
+        // build folder (the PDF stays beside), then into an output folder
+        // (the PDF included), then back beside it. SyncTeX answers in each.
         let hidden = root.join(".research/build");
+        let output = root.join("output");
         let mut layouts = Vec::new();
-        for on in [true, false] {
-            cx.update(|cx| {
-                crate::settings::update(cx, |settings| settings.hidden_build_files = on)
-            });
+        for layout in [
+            lattice_settings::AuxFilesLocation::Hidden,
+            lattice_settings::AuxFilesLocation::Output,
+            lattice_settings::AuxFilesLocation::Beside,
+        ] {
+            cx.update(|cx| crate::settings::update(cx, |settings| settings.aux_files = layout));
             let before = self.builds(cx);
             self.with_window(cx, |shell, window, cx| {
                 shell.update(cx, |shell, cx| {
@@ -514,36 +517,77 @@ impl Run {
                 })
             })?;
             let built = self.built_after(cx, before).await;
-            let succeeded = cx.update(|cx| self.shell.read(cx).build_panel().read(cx).succeeded());
+            let (succeeded, aux_folder) = cx.update(|cx| {
+                let panel = self.shell.read(cx).build_panel().read(cx);
+                (
+                    panel.succeeded(),
+                    panel.last().map(|last| last.aux_folder.clone()),
+                )
+            });
             let synced = lattice_core::latex::forward_search(root, "main.tex", 1, 0).is_ok();
-            let (inside, beside) = (hidden.join("main.aux").is_file(), aux.is_file());
-            let maps = (
-                hidden.join("main.synctex.gz").is_file(),
-                root.join("main.synctex.gz").is_file(),
-            );
-            let placed = if on {
-                inside && !beside && maps == (true, false)
-            } else {
-                beside && !inside && maps == (false, true)
+            let aux_at = |folder: &Path| folder.join("main.aux").is_file();
+            let map_at = |folder: &Path| folder.join("main.synctex.gz").is_file();
+            let pdf_at = |folder: &Path| folder.join("main.pdf").is_file();
+            let built_pdf = lattice_core::latex::built_pdf(root, "main.tex");
+            let placed = match layout {
+                lattice_settings::AuxFilesLocation::Hidden => {
+                    aux_at(&hidden)
+                        && map_at(&hidden)
+                        && !aux_at(root)
+                        && !aux_at(&output)
+                        && !map_at(root)
+                        && !map_at(&output)
+                        && built_pdf == root.join("main.pdf")
+                        && pdf_at(root)
+                }
+                lattice_settings::AuxFilesLocation::Output => {
+                    aux_at(&output)
+                        && map_at(&output)
+                        && !aux_at(root)
+                        && !aux_at(&hidden)
+                        && !map_at(root)
+                        && !map_at(&hidden)
+                        && built_pdf == output.join("main.pdf")
+                        && pdf_at(&output)
+                }
+                lattice_settings::AuxFilesLocation::Beside => {
+                    aux_at(root)
+                        && map_at(root)
+                        && !aux_at(&hidden)
+                        && !aux_at(&output)
+                        && !map_at(&hidden)
+                        && !map_at(&output)
+                        && built_pdf == root.join("main.pdf")
+                }
             };
             layouts.push(json!({
-                "hidden": on, "built": built, "succeeded": succeeded, "synctex": synced,
-                "aux_in_hidden_folder": inside, "aux_beside": beside, "maps": [maps.0, maps.1],
-                "pdf": root.join("main.pdf").is_file(), "placed": placed,
+                "layout": match layout {
+                    lattice_settings::AuxFilesLocation::Beside => "beside",
+                    lattice_settings::AuxFilesLocation::Hidden => "hidden",
+                    lattice_settings::AuxFilesLocation::Output => "output",
+                },
+                "aux_folder": aux_folder,
+                "built": built, "succeeded": succeeded, "synctex": synced,
+                "built_pdf": built_pdf.strip_prefix(root).ok().map(|path| path.to_string_lossy()),
+                "placed": placed,
             }));
             if !(built && succeeded == Some(true) && synced && placed) {
                 break;
             }
         }
         steps.check(
-            "Hide auxiliary files moves the build files into .research/build at the next build, and back",
-            layouts.len() == 2 && layouts.iter().all(|layout| layout["placed"] == json!(true) && layout["synctex"] == json!(true)),
+            "Build files moves the build files into .research/build or output at the next build, and back beside the document",
+            layouts.len() == 3 && layouts.iter().all(|layout| layout["placed"] == json!(true) && layout["synctex"] == json!(true)),
             json!({ "layouts": layouts }),
         );
-        // A layout that failed above leaves the loop with the setting on, and
-        // every later module would build into the hidden folder (LEO-144:
-        // pdf_compounds then found no compounds on Linux).
-        cx.update(|cx| crate::settings::update(cx, |settings| settings.hidden_build_files = false));
+        // A layout that failed above leaves the loop in another one, and
+        // every later module would build there (LEO-144: pdf_compounds then
+        // found no compounds on Linux).
+        cx.update(|cx| {
+            crate::settings::update(cx, |settings| {
+                settings.aux_files = lattice_settings::AuxFilesLocation::Beside
+            })
+        });
 
         // A document that loops: Stop ends the build, which reports nothing.
         // The outside edit builds it on its own (main.tex is open); only

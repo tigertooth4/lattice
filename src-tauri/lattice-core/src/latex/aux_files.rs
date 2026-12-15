@@ -138,11 +138,11 @@ pub(crate) fn last_layout(root: &Path, document: &str) -> AuxFiles {
         .copied()
         .find(|layout| {
             has_build(root, document, *layout)
-                // A PDF in a reserved build folder is a build's too, even
-                // when a fatal error left no log: a PDF alone beside the
-                // document is no build, though (a collaborator's synced
-                // PDF lands there).
-                || (*layout != AuxFiles::Beside && pdf(root, document, *layout).is_file())
+                // A PDF in the output folder is a build's too, even when a
+                // fatal error left no log. A PDF beside the document is no
+                // build, though: a collaborator's synced PDF lands there,
+                // and so does every hidden-layout build's.
+                || (*layout == AuxFiles::Output && pdf(root, document, *layout).is_file())
         })
         .unwrap_or(AuxFiles::Beside)
 }
@@ -158,8 +158,9 @@ pub(crate) fn pdf(root: &Path, document: &str, layout: AuxFiles) -> PathBuf {
     }
 }
 
-/// The PDF of `document`'s last build, in whatever layout it ran.
-pub(crate) fn built_pdf(root: &Path, document: &str) -> PathBuf {
+/// The PDF of `document`'s last build, in whatever layout it ran: the output
+/// folder's when that build wrote there, else beside the document.
+pub fn built_pdf(root: &Path, document: &str) -> PathBuf {
     pdf(root, document, last_layout(root, document))
 }
 
@@ -307,6 +308,17 @@ mod tests {
         fs::remove_file(root.join("paper/output/main.log")).unwrap();
         assert_eq!(file(&root, "paper/main.tex", "log"), root.join("paper/main.log"));
         assert_eq!(built_pdf(&root, "paper/main.tex"), root.join("paper/main.pdf"));
+    }
+
+    /// Every hidden-layout build leaves its PDF beside the document, where a
+    /// stale one must not make the hidden folder look like the last build.
+    #[test]
+    fn a_pdf_beside_does_not_hide_the_output_layouts_build() {
+        let root = TempDir::new("aux-files-output-pdf");
+        root.write("main.pdf", "%PDF-1.5 an older build");
+        root.write("output/main.aux", "output");
+        root.write("output/main.pdf", "%PDF-1.5 output");
+        assert_eq!(built_pdf(&root, "main.tex"), root.join("output/main.pdf"));
     }
 
     #[test]
