@@ -36,9 +36,7 @@ use lattice_editor::{
 use lattice_i18n::{t, tc};
 use lattice_ui::components::{ContextMenu, Menu, MenuAction};
 
-use super::{
-    EditorPanel, EditorPanelEvent, definition::Definition, source_comment::CommentChoice,
-};
+use super::{EditorPanel, EditorPanelEvent, definition::Definition, source_comment::CommentChoice};
 
 #[cfg(target_os = "macos")]
 const JUMP_SHORTCUT_LABEL: &str = "⌘⇧J";
