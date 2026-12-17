@@ -32,7 +32,6 @@ import type { useProjectLibrary } from "./use-project-library";
 import type { ProjectState, useProjectTreeWatch } from "./use-project-state";
 import { isMovableDocument, readClipboardPng, recordedDocument, type ImportConflictRequest, type NameConflict, type ProjectImport } from "./project-import";
 import { useEditorImages } from "./use-editor-images";
-import { readImage } from "@tauri-apps/plugin-clipboard-manager";
 import { climbsOutside, displayDirectoryDocPath, treeRoots } from "../project/project-tree-roots";
 import { baseName } from "../lib/base-name";
 
