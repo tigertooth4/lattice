@@ -6,7 +6,8 @@
 //! writer may type meanwhile, so the result is applied only while the buffer
 //! still holds the text it was made from, as one change (the caret outside
 //! it stays where it was) that ⌘Z undoes; otherwise it is dropped and a
-//! notice says to run it again. Nothing formats on save.
+//! notice says to run it again. A save formats first when Settings › Editor &
+//! builds › Format LaTeX on save is on (`save.rs`).
 
 use std::ops::Range;
 
@@ -58,7 +59,7 @@ impl EditorPanel {
 
     /// Replace each of `replacements` (byte ranges of the text the buffer
     /// holds, in order and apart) in one change.
-    fn apply_replacements(
+    pub(super) fn apply_replacements(
         &mut self,
         replacements: &[(Range<usize>, String)],
         cx: &mut Context<Self>,
@@ -137,6 +138,13 @@ impl EditorPanel {
         .detach();
     }
 
+    /// Put latexindent's result for `before` in the buffer as one change, as
+    /// Format document does when it applies its result.
+    pub(super) fn apply_formatted(&mut self, before: &str, after: &str, cx: &mut Context<Self>) {
+        let (range, insert) = changed_span(before, after);
+        self.apply_replacements(&[(range, insert)], cx);
+    }
+
     /// Format the file (latexindent for `.tex`, Ruff for `.py`), and apply
     /// the result while the buffer still holds the text it was made from.
     pub(crate) fn format_document(&mut self, cx: &mut Context<Self>) {
@@ -155,14 +163,10 @@ impl EditorPanel {
         }
         let text = self.editor().read(cx).buffer().read(cx).snapshot(cx).text();
         let root = self.project_root(cx);
+        let options = crate::settings::format_options(cx);
         let (relative, source) = (path.clone(), text.clone());
         let formatting = cx.background_spawn(async move {
-            lattice_core::format_latex::format_document(
-                &root,
-                &relative,
-                &source,
-                lattice_core::format_latex::FormatOptions::default(),
-            )
+            lattice_core::format_latex::format_document(&root, &relative, &source, options)
         });
         cx.spawn(async move |this, cx| {
             let result = formatting.await;

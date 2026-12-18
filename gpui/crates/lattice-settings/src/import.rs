@@ -19,8 +19,10 @@ use std::{
 use serde_json::Value;
 
 use crate::model::{
-    Appearance, AutoBuildMode, AuxFilesLocation, Choice, LatexView, OverleafRemoteDelete,
-    OverleafSyncMode, Settings, SettingsTab, TerminalSettings, ThemePreference,
+    Appearance, AutoBuildMode, AuxFilesLocation, Choice, DEFAULT_FORMAT_INDENT_WIDTH,
+    DEFAULT_FORMAT_LINE_WIDTH, FORMAT_INDENT_WIDTH_RANGE, FORMAT_LINE_WIDTH_RANGE, FormatSettings,
+    LatexView, OverleafRemoteDelete, OverleafSyncMode, Settings, SettingsTab, TerminalSettings,
+    ThemePreference,
 };
 
 /// The Tauri app's bundle identifier (`src-tauri/tauri.conf.json`).
@@ -35,6 +37,9 @@ pub const KEYS: &[&str] = &[
     "lattice.appearance.v3",
     "lattice.build-preferences.v3",
     "lattice.build-preferences.v2",
+    "lattice.format-on-save.v1",
+    "lattice.format-line-width.v1",
+    "lattice.format-indent-width.v1",
     "lattice.author-name.v1",
     "lattice.collab.name",
     "lattice.settings-tab.v1",
@@ -100,6 +105,25 @@ pub fn settings_from_items(items: &BTreeMap<String, String>) -> Settings {
             }
         })
         .unwrap_or(defaults.aux_files);
+    let format_width = |key: &str, fallback: u32, (minimum, maximum): (u32, u32)| {
+        item(key)
+            .and_then(|text| text.trim().parse::<u32>().ok())
+            .map(|value| value.clamp(minimum, maximum))
+            .unwrap_or(fallback)
+    };
+    let format = FormatSettings {
+        on_save: item("lattice.format-on-save.v1") == Some("true"),
+        line_width: format_width(
+            "lattice.format-line-width.v1",
+            DEFAULT_FORMAT_LINE_WIDTH,
+            FORMAT_LINE_WIDTH_RANGE,
+        ),
+        indent_width: format_width(
+            "lattice.format-indent-width.v1",
+            DEFAULT_FORMAT_INDENT_WIDTH,
+            FORMAT_INDENT_WIDTH_RANGE,
+        ),
+    };
     Settings {
         theme_preference: item("lattice.theme-preference.v1")
             .and_then(ThemePreference::from_tag)
@@ -109,6 +133,7 @@ pub fn settings_from_items(items: &BTreeMap<String, String>) -> Settings {
             .unwrap_or_default(),
         auto_build_mode,
         aux_files,
+        format,
         author_name: item("lattice.author-name.v1")
             .or_else(|| item("lattice.collab.name"))
             .unwrap_or_default()
@@ -366,6 +391,9 @@ mod tests {
                     "lattice.build-preferences.v2",
                     r#"{"autoBuildMode":"manual","hiddenBuildFiles":true}"#,
                 ),
+                ("lattice.format-on-save.v1", "true"),
+                ("lattice.format-line-width.v1", "100"),
+                ("lattice.format-indent-width.v1", "4"),
                 ("lattice.author-name.v1", "Ada Lovelace"),
                 ("lattice.settings-tab.v1", "editor"),
                 ("lattice.latex-view.v1", "visual"),
@@ -396,6 +424,14 @@ mod tests {
         assert_eq!(settings.appearance.editor_font_size, 16.);
         assert_eq!(settings.auto_build_mode, AutoBuildMode::Manual);
         assert_eq!(settings.aux_files, AuxFilesLocation::Hidden);
+        assert_eq!(
+            settings.format,
+            FormatSettings {
+                on_save: true,
+                line_width: 100,
+                indent_width: 4,
+            }
+        );
         assert_eq!(settings.author_name, "Ada Lovelace");
         assert_eq!(settings.settings_tab, SettingsTab::Editor);
         assert_eq!(settings.latex_view, LatexView::Visual);
@@ -470,6 +506,34 @@ mod tests {
             r#"{"hiddenBuildFiles":false}"#,
         )]));
         assert_eq!(beside.aux_files, AuxFilesLocation::Beside);
+    }
+
+    #[test]
+    fn the_format_settings_come_from_the_tauri_apps_keys() {
+        let items = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+            pairs
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect()
+        };
+        let absent = settings_from_items(&items(&[])).format;
+        assert_eq!(
+            absent,
+            FormatSettings {
+                on_save: false,
+                line_width: DEFAULT_FORMAT_LINE_WIDTH,
+                indent_width: DEFAULT_FORMAT_INDENT_WIDTH,
+            }
+        );
+        let clamped = settings_from_items(&items(&[
+            ("lattice.format-on-save.v1", "true"),
+            ("lattice.format-line-width.v1", "9999"),
+            ("lattice.format-indent-width.v1", "99"),
+        ]))
+        .format;
+        assert!(clamped.on_save);
+        assert_eq!(clamped.line_width, FORMAT_LINE_WIDTH_RANGE.1);
+        assert_eq!(clamped.indent_width, FORMAT_INDENT_WIDTH_RANGE.1);
     }
 
     #[test]

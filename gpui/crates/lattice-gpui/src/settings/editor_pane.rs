@@ -115,6 +115,12 @@ fn editor(
         false,
         |on, _, cx| super::update_appearance(cx, |a| a.typewriter_mode = on),
     );
+    let format_on_save = controls::switch(
+        "format-on-save",
+        settings.format.on_save,
+        false,
+        |on, _, cx| super::update(cx, |settings| settings.format.on_save = on),
+    );
     let mut rows = vec![row(
         dialog,
         Row::new("editor-keymap", t!("Editor keymap")).control(keymap),
@@ -194,6 +200,45 @@ fn editor(
                 )
                 .control(typewriter)
                 .wrap(Wrap::Never),
+            width,
+            cx,
+        ),
+        row(
+            dialog,
+            Row::new("format-on-save", t!("Format LaTeX on save"))
+                .description(
+                    t!("Align and indent .tex files with latexindent when saving."),
+                    cx,
+                )
+                .control(format_on_save)
+                .wrap(Wrap::Never),
+            width,
+            cx,
+        ),
+        row(
+            dialog,
+            Row::new("format-line-width", t!("Line width"))
+                .description(
+                    t!("Break formatted text past this many characters. 0 leaves long lines alone."),
+                    cx,
+                )
+                .control(
+                    div()
+                        .w(controls::CONTROL_WIDTH)
+                        .child(Field::new(&dialog.fields.format.line_width)),
+                ),
+            width,
+            cx,
+        ),
+        row(
+            dialog,
+            Row::new("format-indent-width", t!("Indent width"))
+                .description(t!("Spaces each level of LaTeX is indented by."), cx)
+                .control(
+                    div()
+                        .w(controls::CONTROL_WIDTH)
+                        .child(Field::new(&dialog.fields.format.indent_width)),
+                ),
             width,
             cx,
         ),

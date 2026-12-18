@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use anyhow::Result;
+use clock::Global;
 use futures::{FutureExt as _, channel::oneshot};
 use gpui::{AppContext as _, Context, Task};
 use lattice_core::project as core_project;
@@ -177,6 +178,61 @@ impl EditorPanel {
         let root = self.project.read(cx).root().to_path_buf();
         let relative = self.relative.clone();
         let base = (!recreating).then(|| self.saved_text.clone());
+        let format = (relative.ends_with(".tex") && crate::settings::formats_on_save(cx))
+            .then(|| crate::settings::format_options(cx));
+        let Some(options) = format else {
+            return self.write_text(content, version, root, relative, recreating, base, cx);
+        };
+        self.status = SaveStatus::Saving;
+        cx.notify();
+        let formatting = cx.background_spawn({
+            let root = root.clone();
+            let relative = relative.clone();
+            let original = content.clone();
+            async move {
+                lattice_core::format_latex::format_document(&root, &relative, &original, options)
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            let formatted = formatting.await;
+            let write = this.update(cx, |this, cx| {
+                let (content, version) = match formatted {
+                    Ok(formatted)
+                        if formatted != content && this.buffer.read(cx).version() == version =>
+                    {
+                        this.apply_formatted(&content, &formatted, cx);
+                        (formatted, this.buffer.read(cx).version())
+                    }
+                    Ok(_) => (content, version),
+                    Err(error) => {
+                        log::warn!("could not format {relative} on save: {error}");
+                        notices::warning(
+                            t!(
+                                "Could not format {primaryPath}; saving without formatting.",
+                                primaryPath = relative
+                            ),
+                            cx,
+                        );
+                        (content, version)
+                    }
+                };
+                this.write_text(content, version, root, relative, recreating, base, cx)
+            })?;
+            write.await
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write_text(
+        &mut self,
+        content: String,
+        version: Global,
+        root: std::path::PathBuf,
+        relative: String,
+        recreating: bool,
+        base: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<bool>> {
         self.status = SaveStatus::Saving;
         cx.notify();
         let (landed, landing) = oneshot::channel::<Option<String>>();

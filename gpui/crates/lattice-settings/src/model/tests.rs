@@ -170,6 +170,11 @@ fn the_settings_file_round_trips() {
     settings.appearance.hidden_titlebar_tools = vec![TitlebarTool::Browser];
     settings.auto_build_mode = AutoBuildMode::Manual;
     settings.aux_files = AuxFilesLocation::Output;
+    settings.format = FormatSettings {
+        on_save: true,
+        line_width: 100,
+        indent_width: 4,
+    };
     settings.author_name = "Ada".into();
     settings.settings_tab = SettingsTab::Editor;
     settings.live_preview.insert("/papers/thesis".into(), false);
@@ -181,6 +186,9 @@ fn the_settings_file_round_trips() {
     assert_eq!(value["version"], json!(1));
     assert_eq!(value["appearance"]["accent"], json!("teal"));
     assert_eq!(value["auxFiles"], json!("output"));
+    assert_eq!(value["format"]["onSave"], json!(true));
+    assert_eq!(value["format"]["lineWidth"], json!(100));
+    assert_eq!(value["format"]["indentWidth"], json!(4));
     assert!(value.get("hiddenBuildFiles").is_none());
     assert_eq!(value["appearance"]["interfaceLanguage"], json!("system"));
     assert_eq!(Settings::from_value(&value), settings);
@@ -205,6 +213,35 @@ fn a_legacy_hidden_build_files_switch_reads_as_the_hidden_layout() {
     assert_eq!(
         read(json!({ "auxFiles": "somewhere" })),
         AuxFilesLocation::Beside
+    );
+}
+
+#[test]
+fn the_format_settings_default_and_clamp_each_field() {
+    let read = |stored| Settings::from_value(&stored).format;
+    assert_eq!(
+        read(json!({})),
+        FormatSettings {
+            on_save: false,
+            line_width: 80,
+            indent_width: 2,
+        }
+    );
+    assert_eq!(
+        read(json!({ "format": { "onSave": true, "lineWidth": 120, "indentWidth": 3 } })),
+        FormatSettings {
+            on_save: true,
+            line_width: 120,
+            indent_width: 3,
+        }
+    );
+    assert_eq!(
+        read(json!({ "format": { "lineWidth": 9999, "indentWidth": 99 } })),
+        FormatSettings {
+            on_save: false,
+            line_width: FORMAT_LINE_WIDTH_RANGE.1,
+            indent_width: FORMAT_INDENT_WIDTH_RANGE.1,
+        }
     );
 }
 
