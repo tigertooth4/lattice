@@ -24,6 +24,10 @@ pub const EDITOR_FONT_SIZE: f32 = 14.;
 /// so the Agent draws at its natural size until the writer picks another.
 pub const AGENT_FONT_SIZE: f32 = 13.;
 pub const AGENT_FONT_SIZE_RANGE: (f32, f32) = (11., 20.);
+pub const DEFAULT_FORMAT_LINE_WIDTH: u32 = 80;
+pub const DEFAULT_FORMAT_INDENT_WIDTH: u32 = 2;
+pub const FORMAT_LINE_WIDTH_RANGE: (u32, u32) = (0, 500);
+pub const FORMAT_INDENT_WIDTH_RANGE: (u32, u32) = (0, 16);
 
 /// The page zoom that draws the Agent's text at `size`: the whole page
 /// scales with it, so its spacing, icons and code blocks keep their
@@ -318,6 +322,49 @@ impl Default for Appearance {
     }
 }
 
+/// How latexindent shapes `.tex` source (`src/settings/use-format-options.ts`):
+/// whether a save formats first, the column text wraps at (0 wraps nothing),
+/// and the spaces each nesting level is indented.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormatSettings {
+    pub on_save: bool,
+    pub line_width: u32,
+    pub indent_width: u32,
+}
+
+impl Default for FormatSettings {
+    fn default() -> Self {
+        Self {
+            on_save: false,
+            line_width: DEFAULT_FORMAT_LINE_WIDTH,
+            indent_width: DEFAULT_FORMAT_INDENT_WIDTH,
+        }
+    }
+}
+
+impl FormatSettings {
+    fn from_value(value: Option<&Value>) -> Self {
+        let defaults = Self::default();
+        let field = |name: &str| value.and_then(|value| value.get(name));
+        let width = |name: &str, fallback: u32, (minimum, maximum): (u32, u32)| {
+            field(name)
+                .and_then(Value::as_u64)
+                .map(|value| value.clamp(minimum as u64, maximum as u64) as u32)
+                .unwrap_or(fallback)
+        };
+        Self {
+            on_save: field("onSave") == Some(&Value::Bool(true)),
+            line_width: width("lineWidth", defaults.line_width, FORMAT_LINE_WIDTH_RANGE),
+            indent_width: width(
+                "indentWidth",
+                defaults.indent_width,
+                FORMAT_INDENT_WIDTH_RANGE,
+            ),
+        }
+    }
+}
+
 /// A theme id as the theme format allows one (reverse-domain, lower case),
 /// so a hand-edited store cannot name a path.
 fn lattice_theme_id(id: &str) -> bool {
@@ -517,6 +564,9 @@ pub struct Settings {
     /// Where builds leave their files (`.aux`, `.log`, SyncTeX map, … and the
     /// PDF), as lattice-core's `AuxFiles` layout.
     pub aux_files: AuxFilesLocation,
+    /// Settings › Editor & builds › Format LaTeX on save, and the line and
+    /// indent widths latexindent formats with.
+    pub format: FormatSettings,
     /// "Your name": what signs comments when no Git or Overleaf name does.
     pub author_name: String,
     /// Settings › Editor › Citation command: what ⌘⇧K's picker starts on.
@@ -636,6 +686,7 @@ impl Settings {
             } else {
                 choice(field("auxFiles"), defaults.aux_files)
             },
+            format: FormatSettings::from_value(field("format")),
             author_name: field("authorName")
                 .and_then(Value::as_str)
                 .unwrap_or_default()

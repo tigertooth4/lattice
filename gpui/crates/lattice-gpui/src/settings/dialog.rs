@@ -85,6 +85,8 @@ pub struct Fields {
     /// The custom accent's popover is open.
     pub custom_accent_open: bool,
     pub custom_accent: Entity<InputState>,
+    /// Format LaTeX on save's line and indent widths.
+    pub format: super::format_fields::FormatFields,
     /// The themes the Palette row offers (`theme_files::load`).
     pub themes: Vec<super::theme_files::ThemeEntry>,
     /// Why the last theme install, removal or folder reveal failed.
@@ -221,6 +223,7 @@ impl SettingsDialog {
             window,
             cx,
         );
+        let format = super::format_fields::FormatFields::new(&settings.format, window, cx);
         let sliders = super::sliders::Sliders::new(appearance, cx);
         let terminal = super::terminal_pane::TerminalFields::new(&settings.terminal, window, cx);
 
@@ -271,6 +274,7 @@ impl SettingsDialog {
         ];
         subscriptions.extend(sliders.subscribe(cx));
         subscriptions.extend(terminal.subscribe(cx));
+        subscriptions.extend(format.subscribe(cx));
         // What MCP's page asks of the MCP host, from its section under
         // Synara's connections.
         subscriptions.push(cx.subscribe(
@@ -319,6 +323,7 @@ impl SettingsDialog {
                 prose_other,
                 custom_accent_open: false,
                 custom_accent,
+                format,
                 themes: super::theme_files::load(),
                 theme_error: None,
             },
@@ -427,6 +432,8 @@ impl SettingsDialog {
                 name.update(cx, |input, cx| input.set_value(face.clone(), window, cx));
             }
         }
+        let format = super::get(cx).format;
+        self.fields.format.sync(&format, window, cx);
         self.fields.sliders.sync(&appearance, window, cx);
         let terminal = super::get(cx).terminal.clone();
         self.fields.terminal.sync(&terminal, window, cx);

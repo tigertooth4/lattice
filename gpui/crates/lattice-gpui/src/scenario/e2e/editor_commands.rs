@@ -14,7 +14,7 @@ use std::{path::Path, time::Duration};
 
 use anyhow::{Context as _, Result};
 use gpui::{AsyncApp, Keystroke, point, px};
-use lattice_settings::EditorKeymap;
+use lattice_settings::{DEFAULT_FORMAT_INDENT_WIDTH, DEFAULT_FORMAT_LINE_WIDTH, EditorKeymap};
 use serde_json::json;
 use trellis::model::{DockTarget, panel_of_view};
 
@@ -22,6 +22,7 @@ use super::Steps;
 use crate::{native, scenario::Run};
 
 const MESSY: &str = "\\begin{itemize}\n\\item one\n\\item two\n\\end{itemize}\n";
+const SAVE_MESSY: &str = "\\begin{itemize}\n\\item one\n\\item two\n\\item three\n\\end{itemize}\n";
 /// The fixture's main.tex as checked in. The modules before this one leave
 /// their edits in the open buffer (editor_adapter's `xcolor,` in the
 /// `\usepackage` list, palette's `%` before `\documentclass`, which rightly
@@ -229,6 +230,45 @@ impl Run {
             formatted,
             json!({ "text": text }),
         );
+
+        // Format LaTeX on save: a dirty .tex save runs latexindent with the
+        // settings' indent width before writing.
+        cx.update(|cx| {
+            crate::settings::update(cx, |settings| {
+                settings.format.on_save = true;
+                settings.format.line_width = 120;
+                settings.format.indent_width = 4;
+            })
+        });
+        self.flushed(cx).await;
+        let replace = panel.clone();
+        self.with_window(cx, move |_, window, cx| {
+            replace.update(cx, |panel, cx| {
+                let len = panel.text_and_caret(cx).0.len();
+                panel.replace_range(0, len, SAVE_MESSY, 0, window, cx)
+            })
+        })?;
+        let saving = cx.update(|cx| panel.update(cx, |panel, cx| panel.save(cx)));
+        let saved = saving.await?;
+        let indented = self
+            .wait_for(cx, Duration::from_secs(20), |_, _| {
+                std::fs::read_to_string(&path)
+                    .is_ok_and(|text| text.lines().any(|line| line == "    \\item three"))
+            })
+            .await;
+        let disk = std::fs::read_to_string(&path).unwrap_or_default();
+        steps.check(
+            "Format LaTeX on save runs latexindent with the settings' indent width before writing",
+            saved && indented,
+            json!({ "saved": saved, "text": disk }),
+        );
+        cx.update(|cx| {
+            crate::settings::update(cx, |settings| {
+                settings.format.on_save = false;
+                settings.format.line_width = DEFAULT_FORMAT_LINE_WIDTH;
+                settings.format.indent_width = DEFAULT_FORMAT_INDENT_WIDTH;
+            })
+        });
         self.close_panel(cx, &panel).await?;
         std::fs::remove_file(&path).ok();
         Ok(())

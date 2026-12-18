@@ -243,6 +243,15 @@ pub fn entries(has_project: bool, known_author: Option<&str>) -> Vec<Entry> {
             .terms(t!("Curly quotes dashes ellipsis typography")),
         Entry::row(Editor, editor, "typewriter-mode", t!("Typewriter mode"))
             .terms(t!("Centre the caret line while writing")),
+        Entry::row(Editor, editor, "format-on-save", t!("Format LaTeX on save"))
+            .terms("latexindent auto-format indentation")
+            .description(t!("Align and indent .tex files with latexindent when saving.")),
+        Entry::row(Editor, editor, "format-line-width", t!("Line width"))
+            .terms("latexindent wrap columns textWrap")
+            .description(t!("Break formatted text past this many characters. 0 leaves long lines alone.")),
+        Entry::row(Editor, editor, "format-indent-width", t!("Indent width"))
+            .terms("latexindent indentation spaces")
+            .description(t!("Spaces each level of LaTeX is indented by.")),
         Entry::row(Editor, editor, "auto-build", t!("Automatic build"))
             .terms(format!("{} ⌘S", t!("Manual only"))),
         Entry::row(Editor, editor, "aux-files", t!("Auxiliary files"))

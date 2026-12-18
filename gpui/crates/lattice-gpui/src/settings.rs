@@ -34,6 +34,7 @@ mod controls;
 mod dialog;
 mod editor_pane;
 mod environment_pane;
+mod format_fields;
 mod interface_pane;
 mod literature_format;
 mod literature_pane;
@@ -594,6 +595,20 @@ pub fn aux_files(cx: &App) -> lattice_core::latex::AuxFiles {
         AuxFilesLocation::Hidden => lattice_core::latex::AuxFiles::Hidden,
         AuxFilesLocation::Output => lattice_core::latex::AuxFiles::Output,
     }
+}
+
+/// The line and indent widths Format document and format-on-save use.
+pub fn format_options(cx: &App) -> lattice_core::format_latex::FormatOptions {
+    let format = get(cx).format;
+    lattice_core::format_latex::FormatOptions {
+        line_width: format.line_width,
+        indent_width: format.indent_width,
+    }
+}
+
+/// Whether a `.tex` save formats its text first.
+pub fn formats_on_save(cx: &App) -> bool {
+    get(cx).format.on_save
 }
 
 /// Whether a save (or an outside edit) builds on its own.
