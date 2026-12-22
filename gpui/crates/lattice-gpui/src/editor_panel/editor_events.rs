@@ -49,6 +49,7 @@ impl EditorPanel {
                     overleaf_carets::utf16_units(snapshot.text_for_range(line_start..head)),
                 );
                 self.bib_follow_caret(cx);
+                self.environment_selection_changed(cx);
                 if moved {
                     cx.emit(EditorPanelEvent::CaretLine);
                 }

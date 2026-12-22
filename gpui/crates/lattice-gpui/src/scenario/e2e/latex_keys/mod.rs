@@ -226,12 +226,45 @@ impl Run {
                 && renamed.contains(&format!("\\begin{{equation*}}\n{word}\n\\end{{equation*}}")),
             json!({ "asked": asked, "wrapped": wrapped.lines().nth(1), "renamed": renamed.lines().take(5).collect::<Vec<_>>() }),
         );
+        // Editing an environment's name mirrors it into its partner, with
+        // the partner tinted while the link is live.
+        let environment = "\\begin{itemize}\n\\item\n\\end{itemize}\n";
         self.with_window(cx, |_, window, cx| {
             editor.update(cx, |editor, cx| {
                 let len = editor.text_and_caret(cx).0.len();
-                editor.replace_range(0, len, &original, 0, window, cx)
+                editor.replace_range(0, len, environment, 0, window, cx)
             })
         })?;
+        self.flushed(cx).await;
+        self.select(cx, &editor, 8, 8)?;
+        self.flushed(cx).await;
+        self.type_text(cx, "x").await?;
+        self.flushed(cx).await;
+        let linked = self
+            .wait_for(cx, Duration::from_secs(5), |_, cx| {
+                editor
+                    .read(cx)
+                    .text_and_caret(cx)
+                    .0
+                    .contains("\\end{ixtemize}")
+            })
+            .await;
+        let (text, marks) = cx.update(|cx| {
+            let panel = editor.read(cx);
+            let lattice = panel.lattice_editor().clone();
+            (
+                panel.text_and_caret(cx).0,
+                lattice.read(cx).mark_ranges("environment-name-peer", cx),
+            )
+        });
+        let tinted = marks
+            .iter()
+            .any(|range| text.get(range.clone()) == Some("ixtemize"));
+        steps.check(
+            "editing a \\begin name mirrors it into \\end, and tints the partner while the link is live",
+            linked && text.contains("\\begin{ixtemize}") && tinted,
+            json!({ "linked": linked, "tinted": tinted, "marks": marks, "text": text }),
+        );
 
         // The chapter as it was, for the modules after.
         self.with_window(cx, |_, window, cx| {

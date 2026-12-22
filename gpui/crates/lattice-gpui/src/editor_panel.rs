@@ -59,6 +59,7 @@ mod definition_link;
 mod disk_sync;
 pub mod drops;
 mod editor_events;
+mod environment_link;
 mod events;
 mod export_pdf;
 pub mod find_bar;
@@ -176,6 +177,9 @@ pub struct EditorPanel {
     drop_hover: drops::SharedDropHover,
     /// The ⌘-hold underline in a Typst source (`definition_link.rs`).
     link: definition_link::DefinitionLink,
+    /// The live name link between a LaTeX environment's two delimiters
+    /// (`environment_link.rs`).
+    environment: environment_link::EnvironmentNameLink,
     /// The swatches' refresh, once typing pauses (`colour_swatches.rs`).
     _swatches: Option<Task<()>>,
     build: Entity<BuildPanel>,
@@ -353,7 +357,8 @@ impl EditorPanel {
             // The tab shows whether the file has unsaved edits; an edit
             // arms the autosave.
             cx.subscribe(&buffer, |this, _, event: &BufferEvent, cx| match event {
-                BufferEvent::Edited { .. } => {
+                BufferEvent::Edited { source } => {
+                    this.environment_edited(*source, cx);
                     this.cancel_comment_blink();
                     crate::crash::note_editor(this, cx);
                     cx.emit(EditorPanelEvent::Edited);
@@ -482,6 +487,7 @@ impl EditorPanel {
             find_bar,
             drop_hover: Default::default(),
             link: Default::default(),
+            environment: environment_link::EnvironmentNameLink::new(window.window_handle()),
             _swatches: None,
             build_chip: cx.new(|cx| editor_status::BuildChip::new(build.clone(), cx)),
             build,
