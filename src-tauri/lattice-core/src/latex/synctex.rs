@@ -42,7 +42,6 @@ pub fn inverse_search_in(
     // On a clipped graphic pdfTeX's SyncTeX answers `Line:0` (see
     // `records::source_at`); the records around the point still name the line
     // that placed it, or failing that the nearest one that has a line.
-    let pdf = root.join(&pdf);
     let synctex = read_map(root, &document);
     let (input, mut line) = parse_synctex_edit(&output)
         .or_else(|| {
@@ -53,7 +52,7 @@ pub fn inverse_search_in(
         })
         .ok_or_else(|| "No LaTeX source was found for this PDF position.".to_string())?;
     let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
-    let inputs = Inputs::new(synctex.as_deref(), &pdf);
+    let inputs = Inputs::new(synctex.as_deref(), &root.join(&document));
     let mut canonical_input =
         inputs.path(&input).canonicalize().map_err(|error| error.to_string())?;
     // Code minted highlighted is typeset from the file it generated for it,
@@ -138,7 +137,7 @@ pub fn forward_search_in(
         };
     let lookup_path = synctex
         .as_deref()
-        .and_then(|synctex| recorded_name(synctex, &root.join(&pdf), &root.join(&lookup_path)))
+        .and_then(|synctex| recorded_name(synctex, &root.join(&document), &root.join(&lookup_path)))
         .unwrap_or(lookup_path);
     let output = run_synctex(
         root,
@@ -159,31 +158,33 @@ pub fn forward_search_in(
 
 /// Where the input names in a PDF's SyncTeX data are now.
 ///
-/// TeX ran in the folder holding the PDF (latexmk `-cd` typesets beside the
-/// document), and SyncTeX names an input relative to that folder, or by an
-/// absolute path, which it always uses for the document itself
-/// (`/…/paper/./main.tex`). Once the project folder is moved, copied or
-/// renamed, those absolute names still point at the folder it was built in,
-/// which is gone or another copy, and latexmk sees nothing to rebuild. So a
-/// name inside the folder the document was recorded in is read inside the
-/// folder the PDF is in now.
+/// TeX ran in the document's folder (latexmk `-cd`), and SyncTeX names an
+/// input relative to that folder, or by an absolute path, which it always
+/// uses for the document itself (`/…/paper/./main.tex`). Once the project
+/// folder is moved, copied or renamed, those absolute names still point at
+/// the folder it was built in, which is gone or another copy, and latexmk
+/// sees nothing to rebuild. So a name inside the folder the document was
+/// recorded in is read inside the document's folder now. That is not always
+/// the PDF's folder: the output layout typesets the PDF into `output/` while
+/// TeX still reads its inputs in the document's folder.
 struct Inputs {
     folder: PathBuf,
     recorded: Option<PathBuf>,
 }
 
 impl Inputs {
-    /// `pdf` is the PDF's full path.
-    fn new(synctex: Option<&str>, pdf: &Path) -> Self {
+    /// `document` is the full path of the document's `.tex` file, whose folder
+    /// is where TeX read the inputs from.
+    fn new(synctex: Option<&str>, document: &Path) -> Self {
         // TeX opens the document before anything it loads, so the first
-        // absolute name with the PDF's stem is the document's.
+        // absolute name with the document's stem is the document's.
         let recorded = synctex.and_then(|synctex| {
             input_names(synctex)
                 .map(|name| Path::new(name).components().collect::<PathBuf>())
-                .find(|name| name.has_root() && name.file_stem() == pdf.file_stem())
-                .and_then(|document| document.parent().map(Path::to_path_buf))
+                .find(|name| name.has_root() && name.file_stem() == document.file_stem())
+                .and_then(|name| name.parent().map(Path::to_path_buf))
         });
-        Self { folder: pdf.parent().unwrap_or(pdf).to_path_buf(), recorded }
+        Self { folder: document.parent().unwrap_or(document).to_path_buf(), recorded }
     }
 
     /// Where the input SyncTeX recorded as `name` is now.
@@ -207,9 +208,9 @@ fn input_names(synctex: &str) -> impl Iterator<Item = &str> {
 /// name it is given by its text, and a file the document reached through
 /// `..` (`\input{../shared/closing}`) is recorded with the `..` in it, so no
 /// project-relative name finds it.
-fn recorded_name(synctex: &str, pdf: &Path, source: &Path) -> Option<String> {
+fn recorded_name(synctex: &str, document: &Path, source: &Path) -> Option<String> {
     let source = source.canonicalize().ok()?;
-    let inputs = Inputs::new(Some(synctex), pdf);
+    let inputs = Inputs::new(Some(synctex), document);
     input_names(synctex)
         .filter(|name| Path::new(name).file_name() == source.file_name())
         .find(|name| inputs.path(name).canonicalize().is_ok_and(|name| name == source))
@@ -231,8 +232,7 @@ pub struct BodySpan {
 /// partway down a page leave that page in the body; ones that open a page do
 /// not. `None` when nothing from `spans` is on any page.
 pub fn body_pages(root: &Path, spans: &[BodySpan]) -> Result<Option<u32>, String> {
-    let (document, pdf) = synced_pdf(root, None, "Build the project before counting its pages.")?;
-    let pdf = root.join(&pdf);
+    let (document, _) = synced_pdf(root, None, "Build the project before counting its pages.")?;
     let Some(synctex) = read_map(root, &document) else { return Ok(None) };
     let spans: Vec<(PathBuf, u32)> = spans
         .iter()
@@ -241,7 +241,7 @@ pub fn body_pages(root: &Path, spans: &[BodySpan]) -> Result<Option<u32>, String
             Some((path, span.before.unwrap_or(u32::MAX)))
         })
         .collect();
-    let inputs = Inputs::new(Some(&synctex), &pdf);
+    let inputs = Inputs::new(Some(&synctex), &root.join(&document));
     Ok(records::last_page_before(&synctex, |input| {
         let input = inputs.path(input);
         // Most inputs are the TeX installation's: only a name a span has is resolved.
@@ -264,10 +264,8 @@ pub struct SourceLine {
 /// `None` for one SyncTeX did not record. One read of the SyncTeX data
 /// answers every heading, rather than a `synctex view` run for each.
 pub fn heading_pages(root: &Path, headings: &[SourceLine]) -> Result<Vec<Option<u32>>, String> {
-    let (document, pdf) =
-        synced_pdf(root, None, "Build the project before locating its sections.")?;
+    let (document, _) = synced_pdf(root, None, "Build the project before locating its sections.")?;
     let count = headings.len();
-    let pdf = root.join(&pdf);
     let Some(synctex) = read_map(root, &document) else { return Ok(vec![None; count]) };
     let headings: Vec<(PathBuf, usize, u32)> = headings
         .iter()
@@ -277,7 +275,7 @@ pub fn heading_pages(root: &Path, headings: &[SourceLine]) -> Result<Vec<Option<
             Some((path, index, heading.line))
         })
         .collect();
-    let inputs = Inputs::new(Some(&synctex), &pdf);
+    let inputs = Inputs::new(Some(&synctex), &root.join(&document));
     Ok(records::heading_pages(&synctex, count, |input| {
         // Most inputs are the TeX installation's.
         let input = inputs.path(input);
@@ -533,3 +531,6 @@ fn coordinate(block: &str, prefix: &str) -> Option<f64> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod output_tests;

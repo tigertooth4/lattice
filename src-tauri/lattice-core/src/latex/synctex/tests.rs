@@ -597,7 +597,7 @@ fn reads_inputs_recorded_where_the_project_was_built_where_it_is_now() {
         Input:2:/usr/local/texlive/2025/texmf-dist/tex/latex/base/article.cls\n\
         Input:3:./sections/intro.tex\n\
         Input:4:/Users/writer/older/notes.tex\n";
-    let inputs = Inputs::new(Some(synctex), Path::new("/Users/writer/renamed/main.pdf"));
+    let inputs = Inputs::new(Some(synctex), Path::new("/Users/writer/renamed/main.tex"));
     for (recorded, now) in [
         ("/Users/writer/old/./main.tex", "/Users/writer/renamed/main.tex"),
         ("./sections/intro.tex", "/Users/writer/renamed/sections/intro.tex"),

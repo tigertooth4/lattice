@@ -139,7 +139,7 @@ fn project() -> (TempDir, PathBuf, String) {
 #[test]
 fn a_click_lands_on_the_block_tex_read_at_that_point() {
     let (_parent, root, synctex) = project();
-    let inputs = Inputs::new(Some(&synctex), &root.join("main.pdf"));
+    let inputs = Inputs::new(Some(&synctex), &root.join("main.tex"));
     let at = |input: &str, line: u32, v: f64| {
         let (path, line) =
             source(&synctex, &inputs, &root, &root.join(input), line, 1, (100.0, v - 5.0))?;
